@@ -1,0 +1,18 @@
+# Python generated files
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Generated reports
+web/reports/
+
+# User face images
+shared/user_face/
+
+# Exam session images
+shared/exam_session/
+
+# Environment files
+.env
