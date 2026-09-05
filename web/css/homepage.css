@@ -1,0 +1,135 @@
+/* --- Welcome Banner --- */
+.welcome-banner {
+    background-color: var(--bg-white);
+    border: 1px solid var(--border-light);
+    border-radius: 1rem;
+    padding: 2rem 2.5rem;
+    margin-bottom: 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.welcome-content h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-dark);
+    margin-bottom: 0.5rem;
+}
+
+.welcome-content p {
+    font-size: 1rem;
+    color: var(--text-muted);
+}
+
+.welcome-date {
+    display: none; /* Hidden on very small mobile screens */
+    text-align: right;
+    border-left: 2px solid var(--border-light);
+    padding-left: 2rem;
+}
+
+@media (min-width: 640px) {
+    .welcome-date {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+}
+
+.welcome-date .date-big {
+    font-size: 2.5rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--primary-blue);
+}
+
+.welcome-date .date-month {
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    margin-top: 0.25rem;
+}
+
+/* --- Quick Access Grid --- */
+.quick-access-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+}
+
+/* Switches to 2 columns on tablets, 3 on large screens */
+@media (min-width: 640px) {
+    .quick-access-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (min-width: 1024px) {
+    .quick-access-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+/* --- Access Cards --- */
+.access-card {
+    background-color: var(--bg-white);
+    border: 1px solid var(--border-light);
+    border-radius: 1rem;
+    padding: 1.5rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+    text-decoration: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    transition: all 0.2s ease-in-out;
+}
+
+.access-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    border-color: var(--primary-blue);
+}
+
+.card-icon {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.card-icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+/* Icon Colors */
+.blue-bg { background-color: #eff6ff; color: #2563eb; }
+.purple-bg { background-color: #faf5ff; color: #9333ea; }
+.green-bg { background-color: #f0fdf4; color: #16a34a; }
+.orange-bg { background-color: #fff7ed; color: #ea580c; }
+.red-bg { background-color: #fef2f2; color: #dc2626; }
+
+.card-text h3 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-dark);
+    margin-bottom: 0.35rem;
+    transition: color 0.2s;
+}
+
+.access-card:hover .card-text h3 {
+    color: var(--primary-blue);
+}
+
+.card-text p {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}

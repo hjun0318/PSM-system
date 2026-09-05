@@ -1,0 +1,277 @@
+/* --- Page Header --- */
+.page-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.back-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dark);
+    text-decoration: none;
+    transition: color 0.2s;
+}
+
+.back-btn:hover {
+    color: var(--primary-blue);
+}
+
+.page-badge {
+    background-color: var(--bg-white);
+    border: 1px solid var(--border-light);
+    padding: 0.5rem 1rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* --- Registration Grid Layout --- */
+.registration-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+}
+
+@media (min-width: 1024px) {
+    .registration-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* --- Cards --- */
+.card {
+    background-color: var(--bg-white);
+    border: 1px solid var(--border-light);
+    border-radius: 1rem;
+    padding: 2rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.info-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.media-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.camera-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+/* --- Form Elements --- */
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.form-group label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.form-group input, 
+.form-group select {
+    width: 100%;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--border-light);
+    border-radius: 0.5rem;
+    font-family: inherit;
+    font-size: 0.95rem;
+    background-color: var(--bg-white);
+    transition: all 0.2s ease-in-out;
+}
+
+.form-group input:focus, 
+.form-group select:focus {
+    outline: none;
+    border-color: var(--primary-blue);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+/* --- Camera UI --- */
+.video-container {
+    position: relative;
+    width: 100%;
+    max-width: 300px;
+    aspect-ratio: 1 / 1;
+    background-color: var(--pill-blue-bg);
+    border: 2px dashed var(--pill-blue-border);
+    border-radius: 1rem;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+}
+
+#webcamVideo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 10;
+}
+
+.camera-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #60a5fa; /* light blue */
+}
+
+.camera-placeholder svg {
+    width: 8rem;
+    height: 8rem;
+    margin-bottom: 1rem;
+}
+
+.camera-placeholder p {
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+/* --- Buttons --- */
+.camera-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.btn {
+    flex: 1;
+    font-family: inherit;
+    font-weight: 600;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.btn-blue {
+    background-color: var(--primary-blue);
+    color: white;
+    border: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.btn-blue:hover { background-color: var(--primary-blue-hover); }
+
+.btn-outline-blue {
+    background-color: var(--pill-blue-bg);
+    color: var(--primary-blue);
+    border: 1px solid var(--pill-blue-border);
+}
+
+.btn-outline-blue:hover { background-color: #dbeafe; }
+
+.btn-outline-gray {
+    background-color: #f3f4f6;
+    color: var(--text-muted);
+    border: 1px solid var(--border-light);
+}
+
+.btn-outline-gray:hover { background-color: #e5e7eb; }
+
+/* --- OR Divider --- */
+.divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.divider span {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text-gray-light);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+/* --- Upload Box --- */
+.upload-card {
+    text-align: center;
+}
+
+.upload-label {
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.upload-icon {
+    background-color: #f9fafb;
+    border: 1px solid var(--border-light);
+    border-radius: 50%;
+    padding: 1rem;
+    margin-bottom: 0.75rem;
+    transition: background-color 0.2s;
+}
+
+.upload-label:hover .upload-icon {
+    background-color: #f3f4f6;
+}
+
+.upload-icon svg {
+    color: var(--text-muted);
+}
+
+.upload-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.upload-subtitle {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+/* --- Footer Submit --- */
+.form-footer {
+    margin-top: 2rem;
+    display: flex;
+    justify-content: flex-end;
+    padding-bottom: 2rem;
+}
+
+.btn-submit-large {
+    background-color: var(--primary-blue);
+    color: white;
+    border: none;
+    padding: 0.75rem 2rem;
+    font-size: 1rem;
+    border-radius: 0.75rem;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.btn-submit-large:hover {
+    background-color: var(--primary-blue-hover);
+    transform: scale(1.02);
+}
+
+/* Utility Class */
+.hidden { display: none !important; }
+.photo-gallery { margin-top: 1.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }

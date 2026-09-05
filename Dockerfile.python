@@ -1,0 +1,39 @@
+FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    python3.10 \
+    python3.10-dev \
+    python3-pip \
+    libgl1 \
+    libglib2.0-0 \
+    build-essential \
+    libmariadb-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ln -s /usr/bin/python3.10 /usr/bin/python
+
+WORKDIR /app
+
+COPY ./python/requirements.txt .
+
+RUN python -m pip install --upgrade pip
+
+# Install InsightFace and all its dependencies.
+# This may install CPU onnxruntime temporarily.
+RUN python -m pip install --no-cache-dir -r requirements.txt
+
+# Remove whatever ORT version InsightFace installed.
+RUN python -m pip uninstall -y onnxruntime onnxruntime-gpu
+
+# Install ONLY the CUDA-enabled version.
+RUN python -m pip install --no-cache-dir onnxruntime-gpu==1.18.0
+
+# Verify CUDA provider during image build.
+RUN python -c "import onnxruntime as ort; print('ONNX Runtime:', ort.__version__); print('Providers:', ort.get_available_providers())"
+
+COPY ./python/ .
+
+CMD sh -c "python -u exam-schedular_daemon.py & uvicorn main:app --host 0.0.0.0 --port 5000"
