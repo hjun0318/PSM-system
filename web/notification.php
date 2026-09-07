@@ -57,16 +57,16 @@
     <script src="js/sidebar.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Silently mark all notifications as read in the database
-            fetch('api-notifications.php?action=mark_read')
+            // Point to our new unified live API
+            fetch('api-notifications-live.php?action=mark_read')
                 .then(response => response.json())
                 .then(data => {
                     if (data.status === 'success') {
-                        // Instantly remove the red badge from the topbar UI
                         const badge = document.querySelector('.notif-badge');
                         if (badge) badge.remove();
                     }
-                });
+                })
+                .catch(err => console.error("Error marking read:", err));
         });
     </script>
 </body>

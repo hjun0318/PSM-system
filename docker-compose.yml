@@ -1,10 +1,10 @@
-version: '3.8'
-
 services:
   web:
     build:
       context: .
       dockerfile: Dockerfile.php
+    environment:
+      FLASK_PORT: ${FLASK_PORT}
     ports:
       - "8080:80"
     volumes:
@@ -41,9 +41,11 @@ services:
     volumes:
       - ./python:/app
       - ./shared:/app/shared # Shared folder for temp photos
+    environment:
+      FLASK_PORT: ${FLASK_PORT}
     ports:
       - "5000:5000"  # For FastAPI (Starting/Stopping)
-      - "5001:5001"  # For Flask (Video Streaming)
+      - "${FLASK_HOST_PORT}:${FLASK_PORT}"  # For Flask (Video Streaming)
     depends_on:
       - db
     deploy:

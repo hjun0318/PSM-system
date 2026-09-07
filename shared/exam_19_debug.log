@@ -24,10 +24,7 @@ Attempting OpenCV VideoCapture on: http://jun:jun@192.168.0.123:8888/video
  * Running on http://127.0.0.1:5001
  * Running on http://172.18.0.4:5001
 [33mPress CTRL+C to quit[0m
-172.18.0.5 - - [04/Sep/2026 13:49:10] "GET /video_feed/0 HTTP/1.1" 200 -
-[http @ 0x7e9a0c008ac0] Stream ends prematurely at 44203958, should be 18446744073709551615
-[tcp @ 0x7e9a04013e40] Connection to tcp://192.168.0.123:8888 failed: Connection refused
-[tcp @ 0x7e9a04015500] Connection to tcp://192.168.0.123:8888 failed: Connection refused
+172.18.0.5 - - [07/Sep/2026 08:58:20] "GET /video_feed/0 HTTP/1.1" 200 -
 Spawning session 19...
 
 Process exited with code: -15

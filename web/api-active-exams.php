@@ -79,6 +79,28 @@ if ($result) {
             return strcmp($a['name'], $b['name']);
         });
 
+        // --- Fetch Security Alerts for this session ---
+        $alerts = [];
+        $dir = "/app/shared/exam_session/" . $sid . "/";
+        if (is_dir($dir)) {
+            $files = glob($dir . "{unknown_*,unauthorized_*}.jpg", GLOB_BRACE);
+            if ($files) {
+                foreach ($files as $file) {
+                    $filename = basename($file);
+                    $type = (strpos($filename, 'unauthorized') !== false) ? 'Wrong Hall' : 'Unknown Face';
+                    $alerts[] = [
+                        'file' => $filename,
+                        'type' => $type,
+                        'time' => filemtime($file)
+                    ];
+                }
+                // Sort newest first
+                usort($alerts, function($a, $b) { return $b['time'] - $a['time']; });
+            }
+        }
+        $row['security_alerts'] = $alerts;
+        // ----------------------------------------------
+
         $row['stats'] = $stats;
         $row['students'] = $students;
         $row['events'] = $events;

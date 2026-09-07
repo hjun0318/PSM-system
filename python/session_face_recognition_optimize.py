@@ -9,10 +9,16 @@ import threading
 import sys
 import json
 import ast
+import requests
 from queue import LifoQueue, Empty
 from insightface.app import FaceAnalysis
 from insightface.app.common import Face
 from flask import Flask, Response
+from dotenv import load_dotenv
+
+load_dotenv()
+
+FLASK_PORT = int(os.getenv("FLASK_PORT", "5001"))
 
 # ==========================================
 # 0. LOGGING & CLI SESSION SETUP
@@ -412,6 +418,37 @@ def update_session_status(status_string):
     except Exception as e:
         log_message(f"⚠️ Failed to update session status to '{status_string}': {e}")
 
+def get_invigilator_id(cursor):
+    """
+    Retrieves a valid admin/invigilator ID to receive security alerts.
+    Adjust the query if your exam_session table stores a specific invigilator_id.
+    """
+    try:
+        cursor.execute("SELECT user_id FROM users WHERE LOWER(role) IN ('administrator', 'admin') LIMIT 1")
+        result = cursor.fetchone()
+        return result[0] if result else 1
+    except Exception as e:
+        log_message(f"Error fetching invigilator ID: {e}")
+        return 1
+
+def trigger_dashboard_alert(user_id, message, notif_type="Security Alert"):
+    # IMPORTANT: Use your Docker PHP container's internal network name (e.g., 'web', 'php', 'apache')
+    # If the python container and php container are on the same docker network, use the service name.
+    # If running directly on the host, use http://localhost/api-trigger-notification.php
+    url = "http://web/api-trigger-notification.php" 
+    
+    payload = {
+        "user_id": user_id,
+        "message": message,
+        "type": notif_type
+    }
+    
+    try:
+        requests.post(url, json=payload, timeout=2)
+        log_message(f"Pushed notification to user {user_id}: {message}")
+    except Exception as e:
+        log_message(f"Failed to push notification to API: {e}")
+
 # ==========================================
 # 4. BACKGROUND WORKER(S): EMBED & MATCH
 # ==========================================
@@ -423,8 +460,17 @@ def background_recognition_worker(session_id, distance_threshold=RECOGNITION_DIS
     saved_unknowns = set()
     unknown_counter = 1
     last_unknown_save_time = 0.0
+
+    # NEW: Tracking for Wrong Hall students
+    unauthorized_counter = 1
+    last_unauthorized_save_time = 0.0
+
     save_dir = f"/app/shared/exam_session/{session_id}"
     os.makedirs(save_dir, exist_ok=True)
+    try:
+        os.chmod(save_dir, 0o777) # CRITICAL: Gives PHP permission to add/remove files in this directory
+    except Exception as e:
+        pass
 
     def connect_db():
         nonlocal conn, cursor
@@ -479,29 +525,64 @@ def background_recognition_worker(session_id, distance_threshold=RECOGNITION_DIS
                         with marked_students_lock:
                             marked_students.add(matric_id)
                             
-            # --- IMAGE SAVING LOGIC ---
+            # --- IMAGE SAVING LOGIC (WITH DIAGNOSTICS) ---
             try:
                 rx1, ry1, rx2, ry2 = [int(v) for v in face_coords]
                 raw_h, raw_w = frame_snapshot.shape[:2]
                 
-                rx1, ry1 = max(0, rx1), max(0, ry1)
-                rx2, ry2 = min(raw_w, rx2), min(raw_h, ry2)
+                # 1. Expand bounding box to capture hair, shoulders, and shirt
+                face_w = rx2 - rx1
+                face_h = ry2 - ry1
+                
+                # Expand Left/Right by 80% of face width, Up by 80% (hair), Down by 200% (chest/shirt)
+                ex1 = max(0, int(rx1 - (face_w * 0.8)))
+                ey1 = max(0, int(ry1 - (face_h * 0.8)))
+                ex2 = min(raw_w, int(rx2 + (face_w * 0.8)))
+                ey2 = min(raw_h, int(ry2 + (face_h * 2.0)))
                 
                 if (rx2 - rx1) > 10 and (ry2 - ry1) > 10: 
-                    face_crop = frame_snapshot[ry1:ry2, rx1:rx2]
+                    # Use the new expanded coordinates for the crop
+                    face_crop_expanded = frame_snapshot[ey1:ey2, ex1:ex2]
                     
                     if matric_id:
-                        if user_id not in saved_recognized:
-                            cv2.imwrite(os.path.join(save_dir, f"{user_id}.jpg"), face_crop)
-                            saved_recognized.add(user_id)
+                        if attendance_status == "NOT_REGISTERED":
+                            current_time = time.time()
+                            if (current_time - last_unauthorized_save_time) > 4.0:
+                                log_message(f"🚨 FLAG 1: Wrong Hall student detected: {matric_id}")
+                                file_name = f"unauthorized_{matric_id}_{unauthorized_counter:02d}.jpg"
+                                file_path = os.path.join(save_dir, file_name)
+                                
+                                cv2.imwrite(file_path, face_crop_expanded)
+                                os.chmod(file_path, 0o666) # FIX: Allow PHP web user to delete this file
+                                
+                                invigilator_id = get_invigilator_id(cursor)
+                                alert_msg = f"Wrong Hall: {name} ({matric_id}) detected in Exam {session_id}."
+                                trigger_dashboard_alert(invigilator_id, alert_msg)
+                                
+                                unauthorized_counter += 1
+                                last_unauthorized_save_time = current_time
+                        else:
+                            if user_id not in saved_recognized:
+                                file_path = os.path.join(save_dir, f"{user_id}.jpg")
+                                cv2.imwrite(file_path, face_crop_expanded)
+                                os.chmod(file_path, 0o666) # FIX permissions for normal captures too
+                                saved_recognized.add(user_id)
                     else:
                         current_time = time.time()
                         if (current_time - last_unknown_save_time) > 4.0:
-                            if track_id not in saved_unknowns:
-                                cv2.imwrite(os.path.join(save_dir, f"unknown{unknown_counter:02d}.jpg"), face_crop)
-                                saved_unknowns.add(track_id)
-                                unknown_counter += 1
-                                last_unknown_save_time = current_time
+                            log_message(f"🚨 FLAG 2: Unknown face detected.")
+                            file_name = f"unknown_{unknown_counter:02d}.jpg"
+                            file_path = os.path.join(save_dir, file_name)
+                            
+                            cv2.imwrite(file_path, face_crop_expanded)
+                            os.chmod(file_path, 0o666) # FIX: Allow PHP web user to delete this file
+                            
+                            invigilator_id = get_invigilator_id(cursor)
+                            alert_msg = f"Unknown face detected in Exam {session_id}. Capture: {file_name}"
+                            trigger_dashboard_alert(invigilator_id, alert_msg)
+
+                            unknown_counter += 1
+                            last_unknown_save_time = current_time
             except Exception as e:
                 log_message(f"Error saving face capture: {e}")
             # --------------------------
@@ -773,5 +854,5 @@ if __name__ == "__main__":
     processing_thread = threading.Thread(target=frame_processing_loop, args=(current_session_id,), daemon=True)
     processing_thread.start()
 
-    log_message("Starting Flask Stream Server on port 5001...")
-    flask_app.run(host='0.0.0.0', port=5001, threaded=True, use_reloader=False)
+    log_message(f"Starting Flask Stream Server on port {FLASK_PORT}...")
+    flask_app.run(host='0.0.0.0', port=FLASK_PORT, threaded=True, use_reloader=False)

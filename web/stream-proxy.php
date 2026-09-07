@@ -7,8 +7,10 @@
 while (ob_get_level() > 0) { @ob_end_clean(); }
 session_write_close();
 
+$pythonPort = getenv('FLASK_PORT') ?: '5001';
+
 $cam_id = isset($_GET['cam']) ? intval($_GET['cam']) : 0;
-$url = "http://python:5001/video_feed/" . $cam_id;
+$url = "http://python:" . $pythonPort . "/video_feed/" . $cam_id;
 
 // 2. Disable Nginx/Apache buffering with special headers
 header("Content-Type: multipart/x-mixed-replace; boundary=frame");

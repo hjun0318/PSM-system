@@ -1,22 +1,7 @@
 <?php
-    // 1. Fetch Notification Count for the logged-in user safely
-    $user_id = isset($_SESSION['user_id']) ? $_SESSION['user_id'] : 0;
+    date_default_timezone_set('Asia/Kuala_Lumpur'); // Fixes the 8-hour Docker delay
+    
     $role = isset($_SESSION['role']) ? htmlspecialchars($_SESSION['role']) : 'Guest';
-    
-    $notif_count = 0;
-    if ($user_id > 0 && isset($conn)) {
-        $notif_count_query = "SELECT COUNT(*) as count FROM notification WHERE user_id = ?";
-        $notif_stmt = mysqli_prepare($conn, $notif_count_query);
-        if ($notif_stmt) {
-            mysqli_stmt_bind_param($notif_stmt, "i", $user_id);
-            mysqli_stmt_execute($notif_stmt);
-            $notif_result = mysqli_stmt_get_result($notif_stmt);
-            $notif_count = ($notif_result) ? mysqli_fetch_assoc($notif_result)['count'] : 0;
-            mysqli_stmt_close($notif_stmt);
-        }
-    }
-    
-    // 2. Fallback title if a specific page forgets to set it
     $display_title = isset($page_title) ? $page_title : "Face Recognition Attendance";
 ?>
 
@@ -36,35 +21,15 @@
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
             </svg>
-            
-            <?php if ($notif_count > 0): ?>
-                <span class="notif-badge"><?= $notif_count ?></span>
-            <?php endif; ?>
+            <!-- Red dot badge rendering handed completely over to JavaScript -->
         </a>
     </div>
 </header>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    let lastNotifCount = -1; // -1 indicates the first load hasn't happened yet
-
-    function fetchNotificationCount() {
-        fetch('api-notifications.php?action=get_unread_count')
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    updateBadgeUI(data.unread_count);
-                    
-                    // Trigger popup ONLY if we have more notifications than our last check
-                    if (lastNotifCount !== -1 && data.unread_count > lastNotifCount) {
-                        showNotificationPopup(`You have ${data.unread_count - lastNotifCount} new notification(s)!`);
-                    }
-                    
-                    lastNotifCount = data.unread_count; // Update tracker
-                }
-            })
-            .catch(error => console.error('Error fetching notifications:', error));
-    }
+    let lastNotifId = 0; 
+    let isFirstLoad = true;
 
     function updateBadgeUI(count) {
         let badge = document.querySelector('.notif-badge');
@@ -79,11 +44,15 @@ document.addEventListener('DOMContentLoaded', function() {
             badge.textContent = count;
         } else if (badge) {
             badge.remove();
-            lastNotifCount = 0; // Reset if all notifications are read
         }
     }
 
-    function showNotificationPopup(message) {
+    function showNotificationPopup(rawMessage) {
+        let displayMessage = rawMessage;
+        if (displayMessage.length > 45) {
+            displayMessage = displayMessage.substring(0, 45).trim() + '...';
+        }
+
         const popup = document.createElement('div');
         popup.style.cssText = `
             position: fixed;
@@ -101,36 +70,119 @@ document.addEventListener('DOMContentLoaded', function() {
             display: flex;
             align-items: center;
             gap: 0.75rem;
-            transition: opacity 0.5s ease, transform 0.5s ease;
+            transition: opacity 0.4s ease, transform 0.4s ease;
             transform: translateY(-10px);
             opacity: 0;
+            cursor: grab;
+            user-select: none;
+            touch-action: none; /* Prevents screen scrolling while swiping */
         `;
         
         popup.innerHTML = `
-            <svg fill="none" stroke="#2563eb" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+            <svg fill="none" stroke="#2563eb" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem; flex-shrink: 0;">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            ${message}
+            <span style="flex-grow: 1;">Notice: ${displayMessage}</span>
         `;
         
         document.body.appendChild(popup);
         
-        // Slide in animation
+        // Slide in
         requestAnimationFrame(() => {
-            popup.style.transform = 'translateY(0)';
+            popup.style.transform = 'translateY(0) translateX(0)';
             popup.style.opacity = '1';
         });
 
-        // Remove after 5 seconds
-        setTimeout(() => {
-            popup.style.opacity = '0';
-            popup.style.transform = 'translateY(-10px)';
-            setTimeout(() => popup.remove(), 500);
-        }, 5000);
+        // --- SWIPE LOGIC ---
+        let startX = 0;
+        let currentX = 0;
+        let isDragging = false;
+        let autoDismissTimer;
+
+        const startDrag = (e) => {
+            isDragging = true;
+            startX = e.type.includes('mouse') ? e.pageX : e.touches[0].clientX;
+            popup.style.transition = 'none'; // Lock 1:1 to finger
+            popup.style.cursor = 'grabbing';
+            clearTimeout(autoDismissTimer); // Pause auto-dismiss if user is interacting
+        };
+
+        const moveDrag = (e) => {
+            if (!isDragging) return;
+            const x = e.type.includes('mouse') ? e.pageX : e.touches[0].clientX;
+            currentX = x - startX;
+            // Move popup and slightly fade out as it gets further away
+            popup.style.transform = `translateY(0) translateX(${currentX}px)`;
+            popup.style.opacity = 1 - (Math.abs(currentX) / 300);
+        };
+
+        const endDrag = () => {
+            if (!isDragging) return;
+            isDragging = false;
+            popup.style.cursor = 'grab';
+            popup.style.transition = 'opacity 0.3s ease, transform 0.3s ease'; // Turn animations back on
+
+            if (Math.abs(currentX) > 80) { // If swiped more than 80px
+                const direction = currentX > 0 ? 1 : -1;
+                popup.style.transform = `translateX(${direction * 300}px)`;
+                popup.style.opacity = '0';
+                setTimeout(() => popup.remove(), 300);
+            } else { // Snap back to center if barely swiped
+                popup.style.transform = 'translateY(0) translateX(0)';
+                popup.style.opacity = '1';
+                currentX = 0;
+                startAutoDismiss(); // Resume timer
+            }
+        };
+
+        // Bind Mouse Events (Desktop)
+        popup.addEventListener('mousedown', startDrag);
+        window.addEventListener('mousemove', moveDrag);
+        window.addEventListener('mouseup', endDrag);
+
+        // Bind Touch Events (Mobile)
+        popup.addEventListener('touchstart', startDrag, {passive: false});
+        window.addEventListener('touchmove', moveDrag, {passive: false});
+        window.addEventListener('touchend', endDrag);
+
+        // Standard Auto-Dismiss Timer
+        const startAutoDismiss = () => {
+            autoDismissTimer = setTimeout(() => {
+                if (document.body.contains(popup)) {
+                    popup.style.opacity = '0';
+                    popup.style.transform = 'translateY(-10px)';
+                    setTimeout(() => popup.remove(), 400);
+                }
+            }, 6000);
+        };
+        
+        startAutoDismiss();
     }
 
-    // Check immediately, then poll every 10 seconds for a livelier feel
-    fetchNotificationCount();
-    setInterval(fetchNotificationCount, 10000); 
+    function fetchLiveNotifications() {
+        fetch(`api-notifications-live.php?last_id=${lastNotifId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    // Update red dot silently
+                    updateBadgeUI(data.unread_count);
+                    
+                    // Trigger popup for any brand new notifications
+                    if (!isFirstLoad && data.new_notifications.length > 0) {
+                        data.new_notifications.forEach(notif => {
+                            showNotificationPopup(notif.message);
+                        });
+                    }
+                    
+                    lastNotifId = data.last_id;
+                    isFirstLoad = false;
+                }
+            })
+            .catch(err => console.error("Notification sync error:", err));
+    }
+
+    // Run immediately on page load, then check every 3 seconds
+    fetchLiveNotifications();
+    setInterval(fetchLiveNotifications, 3000);
 });
 </script>

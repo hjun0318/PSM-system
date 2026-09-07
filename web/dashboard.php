@@ -308,6 +308,39 @@
                         `;
                     });
 
+                    // --- Render Security Alerts Row ---
+                    let alertsHtml = '';
+                    if (exam.security_alerts && exam.security_alerts.length > 0) {
+                        let alertCards = '';
+                        exam.security_alerts.forEach(alert => {
+                            const imgSrc = `serve-exam-image.php?sid=${exam.session_id}&file=${alert.file}&t=${alert.time}`;
+                            const badgeColor = alert.type === 'Wrong Hall' ? 'background: #f59e0b;' : 'background: #ef4444;';
+                            alertCards += `
+                                <div style="flex: 0 0 120px; border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative;">
+                                    <span style="position: absolute; top: 0; left: 0; width: 100%; ${badgeColor} color: #fff; font-size: 0.65rem; font-weight: bold; text-align: center; padding: 0.2rem 0; z-index: 10;">${alert.type}</span>
+                                    <a href="view-exam-student.php?id=${exam.session_id}" target="_blank">
+                                        <img src="${imgSrc}" style="width: 100%; height: 120px; object-fit: cover; margin-top: 1.2rem; cursor: pointer;">
+                                    </a>
+                                    <button onclick="dismissDashboardAlert('${exam.session_id}', '${alert.file}')" style="width: 100%; padding: 0.4rem; background: #f9fafb; color: #4b5563; border: none; border-top: 1px solid #e5e7eb; font-size: 0.75rem; font-weight: 600; cursor: pointer;">Dismiss</button>
+                                </div>
+                            `;
+                        });
+                        
+                        alertsHtml = `
+                            <div style="margin-bottom: 1.5rem; border: 1px solid #fecaca; border-radius: 0.5rem; overflow: hidden;">
+                                <div style="background-color: #fef2f2; padding: 0.75rem 1rem; border-bottom: 1px solid #fecaca;">
+                                    <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: #b91c1c; display: flex; align-items: center; gap: 0.5rem;">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                                        Security Alerts: Unauthorized Activity
+                                    </h4>
+                                </div>
+                                <div style="display: flex; gap: 1rem; padding: 1rem; overflow-x: auto; background: #fff;">
+                                    ${alertCards}
+                                </div>
+                            </div>
+                        `;
+                    }
+
                     let eventRows = '';
                     if (exam.events.length > 0) {
                         exam.events.forEach(e => {
@@ -361,6 +394,7 @@
                             </div>
                         </div>
 
+                        ${alertsHtml}
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem;">
                             <div>
                                 <h4 style="font-size: 1rem; font-weight: 600; color: var(--text-dark); margin-bottom: 1rem;">Live Attendance</h4>
@@ -386,6 +420,29 @@
             const style = document.createElement('style');
             style.innerHTML = `@keyframes pulse { 0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); } 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); } }`;
             document.head.appendChild(style);
+
+            window.dismissDashboardAlert = function(sessionId, filename) {
+                fetch(`api-security-alerts.php?id=${sessionId}&action=delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file: filename })
+                })
+                .then(res => res.text()) // Read as raw text first
+                .then(text => {
+                    try {
+                        const data = JSON.parse(text);
+                        if (data.status === 'success') {
+                            fetchActiveExams();
+                        } else {
+                            alert("Failed: " + data.message);
+                        }
+                    } catch (e) {
+                        console.error("PHP Error Output:", text);
+                        alert("Server Error: Check browser console for details.");
+                    }
+                })
+                .catch(err => console.error("Network Error:", err));
+            };
 
             // Execute Polling Every 5 Seconds
             fetchDashboardStats();

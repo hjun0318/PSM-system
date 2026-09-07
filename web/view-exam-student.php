@@ -209,6 +209,19 @@
                 </div>
             </div>
 
+            <!-- NEW: Security Alerts UI -->
+            <div class="table-card" id="securityAlertsContainer" style="display: none; margin-bottom: 2rem; border: 2px solid #fecaca; box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.1);">
+                <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #fecaca; background-color: #fef2f2; border-radius: 0.75rem 0.75rem 0 0; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="font-size: 1.125rem; font-weight: 700; color: #b91c1c; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                        Security Alerts: Unauthorized Activity
+                    </h3>
+                </div>
+                <div id="securityAlertsScroll" style="display: flex; gap: 1.25rem; padding: 1.5rem; overflow-x: auto; scroll-behavior: smooth; background: #fff; border-radius: 0 0 0.75rem 0.75rem;">
+                    <!-- Images injected here by JS -->
+                </div>
+            </div>
+
             <div class="table-card">
                 <div class="table-responsive">
                     <table class="data-table" id="studentTable">
@@ -427,6 +440,75 @@
         document.addEventListener('DOMContentLoaded', function() {
             if (SESSION_ID) {
                 let initialStatus = null; 
+
+                // --- SECURITY ALERTS LOGIC ---
+            function fetchSecurityAlerts() {
+                fetch(`api-security-alerts.php?id=${SESSION_ID}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            const container = document.getElementById('securityAlertsContainer');
+                            const scroll = document.getElementById('securityAlertsScroll');
+                            
+                            if (data.alerts.length === 0) {
+                                container.style.display = 'none';
+                                scroll.innerHTML = '';
+                                return;
+                            }
+                            
+                            container.style.display = 'block';
+                            let newHTML = '';
+                            
+                            data.alerts.forEach(alert => {
+                                const imgSrc = `serve-exam-image.php?sid=${SESSION_ID}&file=${alert.file}&t=${alert.time}`;
+                                const badgeColor = alert.type === 'Wrong Hall' ? 'background: #f59e0b;' : 'background: #ef4444;';
+                                
+                                newHTML += `
+                                    <div style="flex: 0 0 160px; border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative;">
+                                        <span style="position: absolute; top: 0; left: 0; width: 100%; ${badgeColor} color: #fff; font-size: 0.75rem; font-weight: bold; text-align: center; padding: 0.25rem 0; z-index: 10;">${alert.type}</span>
+                                        <img src="${imgSrc}" alt="${alert.type}" style="width: 100%; height: 160px; object-fit: cover; cursor: pointer; margin-top: 1.5rem;" onclick="openAlertModal('${imgSrc}', '${alert.type}')">
+                                        <button onclick="dismissAlert('${alert.file}')" style="width: 100%; padding: 0.6rem; background: #f9fafb; color: #4b5563; border: none; border-top: 1px solid #e5e7eb; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.2s;">Dismiss</button>
+                                    </div>
+                                `;
+                            });
+                            
+                            // Prevent DOM flickering by only updating if the alerts changed
+                            if (scroll.dataset.lastState !== JSON.stringify(data.alerts)) {
+                                scroll.innerHTML = newHTML;
+                                scroll.dataset.lastState = JSON.stringify(data.alerts);
+                            }
+                        }
+                    })
+                    .catch(err => console.error("Error fetching alerts:", err));
+            }
+            
+            // Make dismiss and modal functions accessible globally
+            window.dismissAlert = function(filename) {
+                fetch(`api-security-alerts.php?id=${SESSION_ID}&action=delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file: filename })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') fetchSecurityAlerts();
+                });
+            };
+            
+            window.openAlertModal = function(src, title) {
+                const modal = document.getElementById('photoModal');
+                document.getElementById('modalStudentName').textContent = 'Alert: ' + title;
+                const img = document.getElementById('modalStudentImage');
+                img.src = src;
+                img.style.display = 'block';
+                document.getElementById('modalLoading').style.display = 'none';
+                document.getElementById('modalErrorMsg').style.display = 'none';
+                modal.style.display = 'flex';
+            };
+
+            // Piggyback on your existing background loop
+            setInterval(fetchSecurityAlerts, 3000);
+            fetchSecurityAlerts();
 
                 setInterval(() => {
                     fetch('api-exam-status-sync.php')

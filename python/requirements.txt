@@ -7,3 +7,4 @@ pandas==2.3.3
 pdfplumber==0.11.7
 fastapi
 uvicorn
+python-dotenv

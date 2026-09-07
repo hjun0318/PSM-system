@@ -2,6 +2,8 @@
 require_once "db.php";
 include "auth.php";
 
+date_default_timezone_set('Asia/Kuala_Lumpur');
+
 // Ensure only administrators can trigger this
 $user_role = isset($_SESSION['role']) ? strtolower($_SESSION['role']) : '';
 if ($user_role !== 'administrator' && $user_role !== 'admin') {
@@ -22,19 +24,12 @@ if ($result) {
     $message = "System Reminder: You have not registered your face. Please navigate to Face Registration to complete your registration.";
     $type = "Reminder";
     $created_at = date('Y-m-d H:i:s');
-
-    // Prepare the insert statement for notifications
-    $insert_query = "INSERT INTO notification (user_id, message, type, created_at) VALUES (?, ?, ?, ?)";
-    $stmt = mysqli_prepare($conn, $insert_query);
-
+    
     while ($row = mysqli_fetch_assoc($result)) {
         $target_user_id = $row['user_id'];
-        mysqli_stmt_bind_param($stmt, "isss", $target_user_id, $message, $type, $created_at);
-        mysqli_stmt_execute($stmt);
+        send_notification($conn, $target_user_id, $message, $type = 'Notice');
         $count++;
     }
-    
-    mysqli_stmt_close($stmt);
     
     // Redirect back to dashboard with a success message
     header("Location: dashboard.php?notif_success=" . $count);
