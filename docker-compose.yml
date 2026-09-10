@@ -56,5 +56,19 @@ services:
               count: 1
               capabilities: [gpu]
 
+  # --- NEW SERVICE: Dedicated Camera Preview Streamer ---
+  camera_preview:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    volumes:
+      - ./python:/app
+    ports:
+      - "5002:5002"
+    depends_on:
+      - db
+    # Override the default Dockerfile command to run the new script instead
+    command: python3 /app/camera_preview.py
+
 volumes:
   db_data:

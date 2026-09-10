@@ -200,6 +200,7 @@
 
     <script>
         // PDF Generation
+        // PDF Generation
         function generatePDF(buttonElement, sessionId) {
             const textSpan = buttonElement.querySelector('span');
             const originalText = textSpan.textContent;
@@ -208,16 +209,23 @@
             buttonElement.style.opacity = '0.7';
 
             fetch(`api-generate-report.php?session_id=${sessionId}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'success') {
-                        window.open(data.file_url, '_blank');
-                    } else {
-                        alert('Failed to generate report: ' + data.message);
+                .then(response => response.text()) // Read as raw text first to catch PHP fatal errors
+                .then(text => {
+                    try {
+                        const data = JSON.parse(text);
+                        if (data.status === 'success') {
+                            window.open(data.file_url, '_blank');
+                        } else {
+                            alert('Failed to generate report: ' + data.message);
+                        }
+                    } catch (e) {
+                        console.error("FATAL PHP ERROR:", text);
+                        alert("The server crashed while building the PDF. Press F12 and check the Console tab for the exact error line.");
                     }
                 })
                 .catch(error => {
-                    alert('A network error occurred while generating the report.');
+                    console.error("Network Exception:", error);
+                    alert('A network connection error occurred.');
                 })
                 .finally(() => {
                     buttonElement.disabled = false;

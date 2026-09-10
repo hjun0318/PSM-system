@@ -58,7 +58,8 @@ $role_permissions = [
         'update-attendance-ajax.php',
         'api-toggle-autostart.php',
         'view-student.php',
-        'serve-image.php'
+        'serve-image.php',
+        'view-camera.php'
     ],
     
     'exam invigilator' => [

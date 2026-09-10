@@ -22,7 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
                 $url = trim($cam['rtsp']);
                 $parsed = parse_url($url);
                 $host = $parsed['host'] ?? '';
-                $port = $parsed['port'] ?? 80;
+                
+                // Route to the correct default port based on the URL scheme
+                $scheme = strtolower($parsed['scheme'] ?? 'http');
+                $port = $parsed['port'] ?? ($scheme === 'rtsp' ? 554 : 80);
                 
                 $actual_status = 'offline';
                 if ($host) {
@@ -69,9 +72,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
         curl_setopt($ch, CURLOPT_TIMEOUT, 2);
         curl_exec($ch);
         curl_close($ch);
+        
+        // 3. Auto-Generate the Final Snapshot Report
+        $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+        $host = $_SERVER['HTTP_HOST'];
+        $path = dirname($_SERVER['REQUEST_URI']);
+        $report_url = "$protocol://$host$path/api-generate-report.php?session_id=$session_id";
+        
+        $ch_pdf = curl_init($report_url);
+        // Pass the session cookie so auth.php succeeds during the background request
+        curl_setopt($ch_pdf, CURLOPT_COOKIE, session_name() . '=' . session_id());
+        curl_setopt($ch_pdf, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch_pdf, CURLOPT_TIMEOUT, 5); // Allow up to 5 seconds for DomPDF to render and save
+        curl_exec($ch_pdf);
+        curl_close($ch_pdf);
     }
 
-    // Redirect immediately to the dashboard to view the live tracking and popups
+    // Redirect immediately to view the updates
     header("Location: exam-timetable.php");
     exit();
 } else {

@@ -16,13 +16,13 @@
         <div class="table-card" style="padding: 2rem; max-width: 500px; margin-top: 1rem;">
             <div style="display: flex; flex-direction: column; gap: 1rem;">
                 <label>Target User ID (Check your DB for your admin ID):</label>
-                <input type="number" id="testUserId" value="<?= $_SESSION['user_id'] ?>" style="padding: 0.5rem;">
+                <input type="number" id="testUserId" value="" style="padding: 0.5rem;">
                 
                 <label>Notification Type:</label>
-                <input type="text" id="testType" value="Security Alert" style="padding: 0.5rem;">
+                <input type="text" id="testType" value="" style="padding: 0.5rem;">
                 
                 <label>Message Payload:</label>
-                <textarea id="testMessage" rows="3" style="padding: 0.5rem;">Warning: Unrecognized face detected at Camera 1.</textarea>
+                <textarea id="testMessage" rows="3" style="padding: 0.5rem;"></textarea>
                 
                 <button onclick="fireTestNotification()" style="background: #2563eb; color: #fff; padding: 0.75rem; border: none; border-radius: 0.25rem; cursor: pointer; font-weight: 600;">
                     Fire Event
