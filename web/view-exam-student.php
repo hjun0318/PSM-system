@@ -183,10 +183,11 @@
                         <?php if (count($active_cameras) > 0): ?>
                             <?php foreach ($active_cameras as $index => $cam): ?>
                                 <div class="camera-feed">
-                                    <img src="stream-proxy.php?cam=<?= $index ?>" alt="Camera Feed <?= $index + 1 ?>">
+                                    <!-- FIX: Pass the real camera_id to stream-proxy.php instead of the array index -->
+                                    <img src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>" alt="Camera Feed <?= $index + 1 ?>" onerror="this.onerror=null; this.src='img/placeholder.jpg';">
                                     <div class="camera-label">
                                         <span class="recording-dot"></span>
-                                        Camera <?= $index + 1 ?> (CAM-<?= $cam['camera_id'] ?>)
+                                        Camera <?= $index + 1 ?> (CAM-<?= htmlspecialchars($cam['camera_id']) ?>)
                                     </div>
                                 </div>
                             <?php endforeach; ?>

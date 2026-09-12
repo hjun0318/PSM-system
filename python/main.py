@@ -7,6 +7,9 @@ import cv2
 import shutil
 import numpy as np
 import mariadb
+import requests
+import json
+import ast
 from insightface.app import FaceAnalysis
 
 app = FastAPI()
@@ -109,79 +112,134 @@ def move_folder(source_path, destination_root):
     except Exception as e:
         print(f"Failed to move folder: {e}")
 
-def train_single_folder(person_folder_path, processed_destination_root):
-    valid_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.webp')
-    user_id = os.path.basename(os.path.normpath(person_folder_path))
-    
-    conn = None
-    cursor = None
+def send_notification(user_id, message, notif_type="System Alert"):
+    url = "http://web/api-trigger-notification.php"
+    payload = {"user_id": user_id, "message": message, "type": notif_type}
     try:
-        print(f"Connecting to database for User {user_id}...", flush=True)
-        # Using Docker network DB credentials
-        conn = mariadb.connect(
-            user="root", 
-            password="psm",
-            host="db",
-            port=3306, 
-            database="psm_db"
-        )
-        cursor = conn.cursor()
-        angle_count = 0
-        
-        for filename in os.listdir(person_folder_path):
-            if filename.lower().endswith(valid_extensions):
-                image_path = os.path.join(person_folder_path, filename)
-                embedding = get_face_embedding(image_path)
-
-                if embedding is not None:
-                    vector_string = str(embedding)
-                    query = "INSERT INTO facial_embedding (user_id, face_embedding) VALUES (?, VEC_FromText(?))"
-                    cursor.execute(query, (user_id, vector_string))
-                    angle_count += 1
-                    print(f"Saved embedding for: {filename}", flush=True)
-        
-        if angle_count > 0:
-            update_query = "UPDATE student SET has_face = 1 WHERE user_id = ?"
-            cursor.execute(update_query, (user_id,))
-            conn.commit()
-            print(f"Success! Processed {angle_count} faces.", flush=True)
-        else:
-            update_query = "UPDATE student SET has_face = 0 WHERE user_id = ?"
-            cursor.execute(update_query, (user_id,))
-            conn.commit()
-            print("Failed: No faces found in images.", flush=True)
-            
+        requests.post(url, json=payload, timeout=2)
     except Exception as e:
-        print(f"Database error: {e}", flush=True)
-        if conn:
-            conn.rollback()
-        raise e  
-    finally:
-        if cursor:
-            cursor.close()
-        if conn:
-            conn.close()
-        move_folder(person_folder_path, processed_destination_root)
+        print(f"Failed to push notification: {e}")
 
-# API Endpoint to replace CLI execution
+def compute_distance(emb1, emb2):
+    norm1, norm2 = np.linalg.norm(emb1), np.linalg.norm(emb2)
+    if norm1 == 0 or norm2 == 0: return float('inf')
+    sim = np.dot(emb1/norm1, emb2/norm2)
+    return 1.0 - float(sim)
+
+def parse_stored_vector(raw):
+    if raw is None: return None
+    if isinstance(raw, (bytes, bytearray)): return np.frombuffer(raw, dtype=np.float32)
+    if isinstance(raw, str):
+        try: return np.array(json.loads(raw), dtype=np.float32)
+        except Exception: return np.array(ast.literal_eval(raw), dtype=np.float32)
+    return np.array(raw, dtype=np.float32)
+
+def process_face_registration(user_id, temp_folder_path, processed_destination_root):
+    valid_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.webp')
+    conn, cursor = None, None
+    
+    try:
+        print(f"\n[DEBUG] === Starting Registration for User {user_id} ===", flush=True)
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+        
+        # 1. Extract Vectors
+        new_embeddings = []
+        filenames = []
+        for filename in os.listdir(temp_folder_path):
+            if filename.lower().endswith(valid_extensions):
+                image_path = os.path.join(temp_folder_path, filename)
+                embedding = get_face_embedding(image_path)
+                if embedding is not None:
+                    new_embeddings.append(np.array(embedding, dtype=np.float32))
+                    filenames.append(filename)
+
+        print(f"[DEBUG] Successfully extracted faces from {len(new_embeddings)} images.", flush=True)
+
+        if len(new_embeddings) != 10:
+            print("[DEBUG] FAILED: Did not find exactly 10 faces.", flush=True)
+            send_notification(user_id, f"Registration failed: Found {len(new_embeddings)}/10 valid faces. Please ensure your face is clearly visible in all photos.", "Error")
+            shutil.rmtree(temp_folder_path)
+            return
+
+        anchor = new_embeddings[0]
+        print(f"[DEBUG] Anchor image selected: {filenames[0]}", flush=True)
+        
+        # Rule 2: Intra-batch Validation (Contamination & Duplicates)
+        for i in range(1, len(new_embeddings)):
+            dist = compute_distance(anchor, new_embeddings[i])
+            print(f"[DEBUG] Compare Anchor vs {filenames[i]} -> Distance: {dist:.4f}", flush=True)
+            
+            # Increased threshold to 0.60 to account for head tilting and lighting changes
+            if dist > 0.60:
+                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is > 0.60. (Likely a different person)", flush=True)
+                send_notification(user_id, "Registration failed: Multiple different people detected in your uploaded photos.", "Error")
+                shutil.rmtree(temp_folder_path)
+                return
+            if dist < 0.001:
+                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is too small. (Identical duplicate photo)", flush=True)
+                send_notification(user_id, "Registration failed: Duplicate identical photos detected. You must provide 10 distinct angles.", "Error")
+                shutil.rmtree(temp_folder_path)
+                return
+
+        # Rule 3: Fraud Check against existing DB records
+        cursor.execute("SELECT face_embedding FROM facial_embedding WHERE user_id = ?", (user_id,))
+        old_records = cursor.fetchall()
+        
+        if old_records:
+            print("[DEBUG] Existing face records found. Performing Fraud Check...", flush=True)
+            matched_identity = False
+            for old_raw in old_records:
+                old_vec = parse_stored_vector(old_raw[0])
+                old_dist = compute_distance(anchor, old_vec)
+                print(f"[DEBUG] Compare Anchor vs DB Record -> Distance: {old_dist:.4f}", flush=True)
+                
+                if old_dist <= 0.5: # Slightly looser tolerance for aging over time
+                    matched_identity = True
+                    break
+                    
+            if not matched_identity:
+                print("[DEBUG] REJECTED: Fraud Check Failed. Anchor does not match DB.", flush=True)
+                send_notification(user_id, "Security Alert: The submitted face does not match your existing registered identity. Update rejected.", "Security Alert")
+                shutil.rmtree(temp_folder_path)
+                return
+
+            print("[DEBUG] Fraud Check Passed. Deleting old embeddings...", flush=True)
+            cursor.execute("DELETE FROM facial_embedding WHERE user_id = ?", (user_id,))
+            old_archive_dir = os.path.join(processed_destination_root, str(user_id))
+            if os.path.exists(old_archive_dir):
+                shutil.rmtree(old_archive_dir)
+
+        # 4. Final Insert
+        print("[DEBUG] Inserting new embeddings into MariaDB...", flush=True)
+        for emb in new_embeddings:
+            cursor.execute("INSERT INTO facial_embedding (user_id, face_embedding) VALUES (?, VEC_FromText(?))", (user_id, str(emb.tolist())))
+
+        cursor.execute("UPDATE student SET has_face = 1 WHERE user_id = ?", (user_id,))
+        conn.commit()
+        
+        move_folder(temp_folder_path, processed_destination_root)
+        send_notification(user_id, "Biometric update successful! Your 10-angle face registration is fully verified and active.", "Success")
+        print("[DEBUG] === Registration Complete ===", flush=True)
+
+    except Exception as e:
+        print(f"[DEBUG] CRITICAL ERROR: {e}", flush=True)
+        if conn: conn.rollback()
+    finally:
+        if cursor: cursor.close()
+        if conn: conn.close()
+
 @app.post("/register-face")
-def register_face(data: FaceRegistration):
+def register_face(data: FaceRegistration, background_tasks: BackgroundTasks):
     folder_to_train = data.folder_path
     processed_archive = "/app/shared/user_face" 
     
-    print(f"Received request to train folder: {folder_to_train}", flush=True)
-
     if os.path.exists(folder_to_train) and os.path.isdir(folder_to_train):
-        try:
-            train_single_folder(folder_to_train, processed_archive)
-            print("Training completed successfully.", flush=True)
-            return {"status": "success", "message": "Training completed"}
-        except Exception as e:
-            print(f"PYTHON CRASHED: {str(e)}", flush=True)
-            return {"status": "error", "message": str(e)}
+        # Fire and forget: Python processes the 10 images while PHP has already returned the UI to the user
+        background_tasks.add_task(process_face_registration, data.user_id, folder_to_train, processed_archive)
+        return {"status": "success", "message": "Training queued"}
     else:
-        print(f"Error: Folder does not exist at {folder_to_train}", flush=True)
-        return {"status": "error", "message": "Folder does not exist"}
+        return {"status": "error", "message": "Temp folder missing"}
 
 if __name__ == "__main__":
     import uvicorn

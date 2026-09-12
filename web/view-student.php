@@ -99,17 +99,17 @@
 
             <div class="card" style="padding: 2rem;">
                 <h2 style="margin-top: 0; font-size: 1.5rem; color: var(--text-dark); border-bottom: 1px solid var(--border-light); padding-bottom: 1rem;">Saved Facial Images</h2>
-                
+
                 <?php if ($student['has_face'] == 1 && count($images) > 0): ?>
                     <div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem;">
+                        <?php 
+                            // Encode the student's user ID for secure admin viewing
+                            $encoded_uid = base64_encode($student_user_id); 
+                        ?>
                         <?php foreach ($images as $img): ?>
-                            <!-- Fetching image securely via a proxy script -->
-                            <img src="serve-image.php?uid=<?= $student_user_id ?>&file=<?= urlencode($img) ?>" alt="Face Data" style="width: 150px; height: 150px; object-fit: cover; border-radius: 0.5rem; border: 2px solid #e5e7eb; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                            <!-- Fetching image securely via a proxy script with the admin token -->
+                            <img src="serve-image.php?t=<?= $encoded_uid ?>&file=<?= urlencode($img) ?>" alt="Face Data" style="width: 150px; height: 150px; object-fit: cover; border-radius: 0.5rem; border: 2px solid #e5e7eb; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
                         <?php endforeach; ?>
-                    </div>
-                <?php else: ?>
-                    <div style="padding: 2rem; text-align: center; color: var(--text-muted); background-color: #f9fafb; border-radius: 0.5rem; margin-top: 1.5rem;">
-                        No biometric images found on the server for this student.
                     </div>
                 <?php endif; ?>
             </div>

@@ -31,6 +31,19 @@
     $result = mysqli_stmt_get_result($stmt);
     $student = mysqli_fetch_assoc($result);
     mysqli_stmt_close($stmt);
+
+    // --- NEW: Fetch currently verified photos ---
+    $existing_photos = [];
+    if ($student['has_face'] == 1) {
+        $face_dir = '/app/shared/user_face/' . $user_id;
+        if (is_dir($face_dir)) {
+            foreach (scandir($face_dir) as $f) {
+                if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png)$/i', $f)) {
+                    $existing_photos[] = $f;
+                }
+            }
+        }
+    }
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -43,7 +56,6 @@
     <link rel="stylesheet" href="css/face-registration.css">
     <script defer src="js/face-api.min.js"></script>
     <style>
-        /* Updated Instruction Box (Moved outside the video) */
         .instruction-box {
             background: #1f2937;
             color: #fff;
@@ -58,7 +70,6 @@
         .instruction-box.success { background: #16a34a; }
         .instruction-box.warning { background: #ea580c; }
         
-        /* Video Container & Centered Placeholder */
         .video-wrapper { 
             position: relative; 
             display: flex; 
@@ -112,11 +123,27 @@
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
+
+            <!-- NEW: Dynamic Display of Active Embeddings & Images -->
             <?php if ($student['has_face'] == 1): ?>
                 <div style="background-color: #eff6ff; color: #1e3a8a; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bfdbfe; font-weight: 500; display: flex; align-items: center; gap: 0.75rem;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem; flex-shrink: 0;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span><strong>Face Embeddings Created!</strong> You have already registered your face. If you submit new photos, your existing face data and saved images will be securely deleted and overwritten.</span>
+                    <span><strong>Face Embeddings Active!</strong> Your verified biometric data is displayed below. Submitting new photos will securely overwrite these records.</span>
                 </div>
+
+                <?php if (!empty($existing_photos)): ?>
+                    <div class="card" style="margin-bottom: 2rem;">
+                        <h3 style="margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600; color: var(--text-dark); border-bottom: 1px solid var(--border-light); padding-bottom: 0.5rem;">Your Verified Photos</h3>
+                        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                            <?php foreach ($existing_photos as $photo): ?>
+                                <div style="border: 2px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; width: 80px; height: 80px;">
+                                    <!-- Using secure route without URL IDs -->
+                                    <img src="serve-image.php?file=<?= urlencode($photo) ?>" alt="Verified Face" style="width: 100%; height: 100%; object-fit: cover;">
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
 
             <form id="studentFaceForm" action="process-student-face.php" method="post" enctype="multipart/form-data">
@@ -137,21 +164,18 @@
                     <div class="media-column">
                         <div class="card camera-card">
                             
-                            <!-- 1. Instruction Box (Now ABOVE the video) -->
                             <div id="captureInstruction" class="instruction-box hidden">Loading AI Models...</div>
                             
                             <div class="video-container video-wrapper">
                                 <video id="webcamVideo" autoplay playsinline class="hidden"></video>
                                 <canvas id="overlayCanvas" class="hidden"></canvas>
                                 
-                                <!-- Perfectly Centered Placeholder -->
                                 <div id="cameraPlaceholder" class="camera-placeholder">
                                     <svg fill="currentColor" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
                                     <p>Webcam Feed</p>
                                 </div>
                             </div>
                             
-                            <!-- 2. Controls (Manual Capture is now BELOW the video) -->
                             <div class="camera-controls" style="margin-top: 1rem; display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
                                 <button type="button" id="startCameraBtn" class="btn btn-outline-blue">Start Guided Capture</button>
                                 <button type="button" id="manualCaptureBtn" class="btn hidden" style="background-color: #2563eb; color: white; border: none;">Capture Now</button>
@@ -187,22 +211,19 @@
     <script src="js/face-registration-guided.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // Pull the biometric status directly from PHP
+            const userHasFace = <?= $student['has_face'] ?? 0 ?>;
+            
             const form = document.getElementById('studentFaceForm');
             const fileInput = document.getElementById('photos');
             const uploadGallery = document.getElementById('uploadGallery');
             const photoGallery = document.getElementById('photoGallery');
-            
-            // UPDATE THIS ID IF YOUR CAPTURE BUTTON USES A DIFFERENT ID
             const captureBtn = document.getElementById('captureBtn'); 
 
             let uploadedFilesArray = [];
 
-            // ==========================================
-            // 1. FILE UPLOAD HANDLING & INDIVIDUAL DELETE
-            // ==========================================
             if (fileInput) {
                 fileInput.addEventListener('change', function(e) {
-                    // Mutual Exclusivity: Clear Webcam photos if files are selected
                     const hiddenInputs = document.querySelectorAll('input[name="captured_faces[]"]');
                     if (hiddenInputs.length > 0 && this.files.length > 0) {
                         alert("Switching to File Upload. Your webcam captures have been cleared.");
@@ -210,7 +231,6 @@
                         hiddenInputs.forEach(input => input.remove());
                     }
 
-                    // Add new files to the array
                     Array.from(this.files).forEach(file => {
                         uploadedFilesArray.push(file);
                     });
@@ -220,28 +240,23 @@
                 });
             }
 
-            // Syncs the JS array with the actual HTML file input using DataTransfer
             function updateFileInput() {
                 const dt = new DataTransfer();
                 uploadedFilesArray.forEach(file => dt.items.add(file));
                 fileInput.files = dt.files;
             }
 
-            // Renders uploaded photos with a red 'X' button
-            // Renders uploaded photos with a red 'X' button (Updated for Sync Rendering)
             function renderUploadPreviews() {
                 if (!uploadGallery) return;
                 
-                // Clear the gallery instantly
                 uploadGallery.innerHTML = '';
                 
                 uploadedFilesArray.forEach((file, index) => {
                     const wrapper = document.createElement('div');
                     wrapper.style.cssText = 'position: relative; display: inline-block; margin: 5px;';
-                    wrapper.className = 'custom-upload-preview'; // Tag our specific previews
+                    wrapper.className = 'custom-upload-preview'; 
                     
                     const img = document.createElement('img');
-                    // Use ObjectURL for instant rendering, preventing conflicts with old asynchronous scripts
                     img.src = URL.createObjectURL(file); 
                     img.style.cssText = 'width: 120px; height: 120px; object-fit: cover; border-radius: 0.5rem; border: 2px solid #e5e7eb;';
                     
@@ -262,24 +277,19 @@
                 });
             }
 
-        // AGGRESSIVE OVERRIDE: Destroy any previews generated by your old, hidden script
-        if (uploadGallery) {
-            const uploadObserver = new MutationObserver(function(mutations) {
-                mutations.forEach(function(mutation) {
-                    mutation.addedNodes.forEach(function(node) {
-                        // If a rogue script adds an image that doesn't have our custom class, delete it instantly
-                        if (node.tagName === 'IMG' || (node.tagName === 'DIV' && !node.classList.contains('custom-upload-preview'))) {
-                            node.remove();
-                        }
+            if (uploadGallery) {
+                const uploadObserver = new MutationObserver(function(mutations) {
+                    mutations.forEach(function(mutation) {
+                        mutation.addedNodes.forEach(function(node) {
+                            if (node.tagName === 'IMG' || (node.tagName === 'DIV' && !node.classList.contains('custom-upload-preview'))) {
+                                node.remove();
+                            }
+                        });
                     });
                 });
-            });
-            uploadObserver.observe(uploadGallery, { childList: true });
-        }
+                uploadObserver.observe(uploadGallery, { childList: true });
+            }
 
-            // ==========================================
-            // 2. WEBCAM CAPTURE MUTUAL EXCLUSIVITY
-            // ==========================================
             if (captureBtn) {
                 captureBtn.addEventListener('click', function() {
                     if (uploadedFilesArray.length > 0) {
@@ -291,10 +301,6 @@
                 });
             }
 
-            // ==========================================
-            // 3. WEBCAM INDIVIDUAL DELETE (Via Observer)
-            // ==========================================
-            // Automatically injects a delete button whenever your capture script adds an image to the gallery
             if (photoGallery) {
                 const observer = new MutationObserver(function(mutations) {
                     mutations.forEach(function(mutation) {
@@ -324,7 +330,6 @@
                                     const index = Array.from(photoGallery.children).indexOf(wrapper);
                                     wrapper.remove();
                                     
-                                    // Find and remove the exact hidden input associated with this photo
                                     const hiddenInputs = document.querySelectorAll('input[name="captured_faces[]"]');
                                     if (hiddenInputs[index]) {
                                         hiddenInputs[index].remove();
@@ -338,25 +343,54 @@
                 observer.observe(photoGallery, { childList: true });
             }
 
-            // ==========================================
-            // 4. STRICT SUBMISSION VALIDATION
-            // ==========================================
+            const submitBtn = document.querySelector('.btn-submit-large');
+
             form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                
+                submitBtn.disabled = true;
+                
                 const capturedFaces = document.querySelectorAll('input[name="captured_faces[]"]');
+                let hasError = false;
+                let errorMsg = "";
                 
                 if (capturedFaces.length > 0 && uploadedFilesArray.length > 0) {
-                    e.preventDefault(); 
-                    alert("Validation Error: You cannot submit both webcam captures and uploaded files.");
+                    hasError = true;
+                    errorMsg = "Validation Error: You cannot submit both webcam captures and uploaded files.";
                 } else if (capturedFaces.length === 0 && uploadedFilesArray.length === 0) {
-                    e.preventDefault();
-                    alert("Validation Error: Please provide 10 photos using either the webcam or file upload before submitting.");
+                    hasError = true;
+                    errorMsg = "Validation Error: Please provide exactly 10 photos using either the webcam or file upload before submitting.";
                 } else if (capturedFaces.length > 0 && capturedFaces.length !== 10) {
-                    e.preventDefault();
-                    alert(`You currently have ${capturedFaces.length} webcam photos. You must capture exactly 10.`);
+                    hasError = true;
+                    errorMsg = `You currently have ${capturedFaces.length} webcam photos. You must capture exactly 10.`;
                 } else if (uploadedFilesArray.length > 0 && uploadedFilesArray.length !== 10) {
-                    e.preventDefault();
-                    alert(`You currently have ${uploadedFilesArray.length} uploaded photos. You must upload exactly 10.`);
+                    hasError = true;
+                    errorMsg = `You currently have ${uploadedFilesArray.length} uploaded photos. You must upload exactly 10.`;
                 }
+                
+                if (hasError) {
+                    alert(errorMsg);
+                    setTimeout(() => { submitBtn.disabled = false; }, 300);
+                    return false;
+                }
+
+                // --- DOUBLE-CONFIRMATION FOR EXISTING USERS ---
+                if (userHasFace === 1) {
+                    const confirmOverwrite = confirm(
+                        "⚠️ WARNING: You already have face data registered.\n\n" +
+                        "Submitting these new photos will permanently delete and overwrite your existing biometric records.\n\n" +
+                        "Are you sure you want to proceed?"
+                    );
+                    
+                    if (!confirmOverwrite) {
+                        setTimeout(() => { submitBtn.disabled = false; }, 300);
+                        return false; 
+                    }
+                }
+                // ----------------------------------------------
+                
+                HTMLFormElement.prototype.submit.call(form);
             });
         });
     </script>

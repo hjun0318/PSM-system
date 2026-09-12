@@ -58,46 +58,95 @@
 </head>
 <body>
 
-    <div class="login-card">
-        <div class="login-header">
-            <h1>System Login</h1>
-            <p>Sign in with your UTHM account</p>
-        </div>
-
-        <?php if (!empty($error_msg)): ?>
-        <div class="error-message">
-            <?php echo $error_msg; ?>
-        </div>
-        <?php endif; ?>
-
-        <form method="POST" action="index.php" class="login-form">
-            <div class="form-group">
-                <label for="email">Email</label>
-                <input required type="text" name="email" id="email" 
-                       placeholder="xxxxxxx@student.uthm.edu.my" 
-                       value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
+    <div style="display: flex; flex-direction: column;">
+        <div class="login-card">
+            <div class="login-header">
+                <h1>System Login</h1>
+                <p>Sign in with your UTHM account</p>
             </div>
-                                 
-            <div class="form-group">
-                <label for="password">Password</label>
-                <div style="position: relative; display: flex; align-items: center;">
-                    <input required type="password" name="password" id="password" 
-                           placeholder="••••••••" 
-                           style="width: 100%; padding-right: 2.5rem; box-sizing: border-box;">
-                    
-                    <button type="button" id="togglePassword" tabindex="-1" style="position: absolute; right: 0.75rem; background: transparent; border: none; cursor: pointer; color: #6b7280; display: flex; align-items: center; justify-content: center; padding: 0;">
-                        <svg id="eyeIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                        </svg>
-                    </button>
+    
+            <?php if (!empty($error_msg)): ?>
+            <div class="error-message">
+                <?php echo $error_msg; ?>
+            </div>
+            <?php endif; ?>
+    
+            <form method="POST" action="index.php" class="login-form">
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input required type="text" name="email" id="email" 
+                           placeholder="xxxxxxx@student.uthm.edu.my" 
+                           value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
+                </div>
+                                     
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <input required type="password" name="password" id="password" 
+                               placeholder="••••••••" 
+                               style="width: 100%; padding-right: 2.5rem; box-sizing: border-box;">
+                        
+                        <button type="button" id="togglePassword" tabindex="-1" style="position: absolute; right: 0.75rem; background: transparent; border: none; cursor: pointer; color: #6b7280; display: flex; align-items: center; justify-content: center; padding: 0;">
+                            <svg id="eyeIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+    
+                <button type="submit" class="btn-submit">
+                    Login
+                </button>
+            </form>
+        </div>
+
+        <?php 
+        $quickAdminEmail = "admin";
+        $quickAdminPwd = "admin";
+        $quickInvigilatorEmail = "exam";
+        $quickInvigilatorPwd = "exam";
+        $quickStudentEmail = "demo1@student.uthm.edu.my";
+        $quickStudentPwd = "1234";
+        ?>
+    
+        <div class="login-card" style="display: flex; flex-direction: column; row-gap: 10px;">
+            <div>
+                <p>Quick Login</p>
+            </div>
+
+            <div  style="display: flex; flex-direction: row; column-gap: 10px;">
+                <div class="form-group">
+                    <form action="index.php" method="post">
+                        <input type="text" name="email" value="<?= $quickAdminEmail ?>" style="display: none;">
+                        <input type="password" name="password" value="<?= $quickAdminPwd ?>" style="display: none;">
+                        <button type="submit" class="btn-submit">
+                            Admin
+                        </button>
+                    </form>
+                </div>
+        
+                <div class="form-group">
+                    <form action="index.php" method="post">
+                        <input type="text" name="email" value="<?= $quickInvigilatorEmail ?>" style="display: none;">
+                        <input type="password" name="password" value="<?= $quickInvigilatorPwd ?>" style="display: none;">
+                        <button type="submit" class="btn-submit">
+                            Invigilator
+                        </button>
+                    </form>
+                </div>
+        
+                <div class="form-group">
+                    <form action="index.php" method="post">
+                        <input type="text" name="email" value="<?= $quickStudentEmail ?>" style="display: none;">
+                        <input type="password" name="password" value="<?= $quickStudentPwd ?>" style="display: none;">
+                        <button type="submit" class="btn-submit">
+                            Student
+                        </button>
+                    </form>
                 </div>
             </div>
-
-            <button type="submit" class="btn-submit">
-                Login
-            </button>
-        </form>
+        </div>
     </div>
 
     <script>

@@ -1,6 +1,13 @@
 import os
 # Added 'nobuffer' and reduced analyzeduration to kill FFMPEG's internal cache
-os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;3000000|fflags;nobuffer|analyzeduration;1000000"
+os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+    "rtsp_transport;tcp|"
+    "fflags;nobuffer|"
+    "flags;low_delay|"
+    "analyzeduration;0|"
+    "probesize;32|"
+    "rw_timeout;3000000"
+)
 
 import cv2
 import mariadb
@@ -31,12 +38,6 @@ def generate_preview_stream(camera_id):
 
     print(f"Starting on-demand preview for Camera {camera_id}: {rtsp_url}")
     stream = cv2.VideoCapture(rtsp_url, cv2.CAP_FFMPEG)
-    
-    # Force the backend to only keep 1 frame in memory (drops older frames if we fall behind)
-    stream.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    
-    stream.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    stream.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
     encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 60]
     fail_count = 0

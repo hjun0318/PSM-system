@@ -86,7 +86,8 @@ $role_permissions = [
         'register-course.php',
         'notification.php',
         'process-student-face.php',
-        'api-notifications.php'
+        'api-notifications.php',
+        'serve-image.php'
     ]
 ];
 
