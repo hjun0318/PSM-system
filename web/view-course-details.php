@@ -81,7 +81,7 @@
         <main class="content-area">
             
             <div class="create-header" style="display: flex; align-items: center; margin-bottom: 2rem;">
-                <a href="manage-courses.php" class="back-btn" style="display: inline-flex; align-items: center; color: var(--text-muted); text-decoration: none; font-weight: 500; transition: color 0.2s;">
+                <a href="course-management.php" class="back-btn" style="display: inline-flex; align-items: center; color: var(--text-muted); text-decoration: none; font-weight: 500; transition: color 0.2s;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem; margin-right: 0.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     Back to Courses
                 </a>

@@ -26,7 +26,7 @@
             mysqli_stmt_bind_param($stmt, "ss", $code, $name);
             
             if (mysqli_stmt_execute($stmt)) {
-                header("Location: manage-courses.php?status=added"); 
+                header("Location: course-management.php?status=added"); 
                 exit();
             } else {
                 $error_msg = "Database error: " . mysqli_error($conn);
@@ -62,7 +62,7 @@
             
             <div class="create-header">
                 <div class="create-header-left">
-                    <a href="manage-courses.php" class="back-btn">
+                    <a href="course-management.php" class="back-btn">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     </a>
                     <span class="page-badge">Add New Course</span>
