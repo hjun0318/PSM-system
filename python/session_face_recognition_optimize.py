@@ -329,39 +329,57 @@ def background_recognition_worker(session_id):
             face_crop_expanded = frame_snapshot[ey1:ey2, ex1:ex2]
             # -----------------------------------------
 
-            # --- Trigger Alerts & Save Images ---
-            if matric_id is None: # UNKNOWN FACE
-                if (time.time() - last_unknown_save_time) > 4.0:
-                    file_path = os.path.join(save_dir, f"unknown_{unknown_counter:02d}.jpg")
+            # --- Trigger Alerts & Save Images & Log Events ---
+            try:
+                if matric_id is None: # UNKNOWN FACE
+                    if (time.time() - last_unknown_save_time) > 4.0:
+                        file_path = os.path.join(save_dir, f"unknown_{unknown_counter:02d}.jpg")
+                        cv2.imwrite(file_path, face_crop_expanded)
+                        try: os.chmod(file_path, 0o666)
+                        except: pass
+                        
+                        # NEW: Log to recognition_event table
+                        cursor.execute("INSERT INTO recognition_event (session_id, event_type, name) VALUES (?, 'unknown', 'Unknown Person')", (int(session_id),))
+                        conn.commit()
+                        
+                        invigilator_id = get_invigilator_id(cursor) if 'get_invigilator_id' in globals() else 1
+                        trigger_dashboard_alert(invigilator_id, f"Unknown face detected in Exam {session_id}.", "Security Alert") if 'trigger_dashboard_alert' in globals() else None
+                        
+                        unknown_counter += 1
+                        last_unknown_save_time = time.time()
+                        
+                elif attendance_status == "NOT_REGISTERED": # WRONG HALL
+                    if (time.time() - last_unauthorized_save_time) > 4.0:
+                        file_path = os.path.join(save_dir, f"unauthorized_{matric_id}_{unauthorized_counter:02d}.jpg")
+                        cv2.imwrite(file_path, face_crop_expanded)
+                        try: os.chmod(file_path, 0o666)
+                        except: pass
+                        
+                        # NEW: Log to recognition_event table
+                        cursor.execute("INSERT INTO recognition_event (session_id, event_type, matric_id, name, distance) VALUES (?, 'unknown', ?, ?, ?)", 
+                                       (int(session_id), matric_id, f"Wrong Hall: {name}", float(distance)))
+                        conn.commit()
+                        
+                        invigilator_id = get_invigilator_id(cursor) if 'get_invigilator_id' in globals() else 1
+                        trigger_dashboard_alert(invigilator_id, f"Wrong Hall: {name} ({matric_id}) detected in Exam {session_id}.", "Security Alert") if 'trigger_dashboard_alert' in globals() else None
+                        
+                        unauthorized_counter += 1
+                        last_unauthorized_save_time = time.time()
+                        
+                elif user_id not in saved_recognized: # NORMAL RECOGNIZED (First Time)
+                    file_path = os.path.join(save_dir, f"{user_id}.jpg")
                     cv2.imwrite(file_path, face_crop_expanded)
                     try: os.chmod(file_path, 0o666)
                     except: pass
                     
-                    invigilator_id = get_invigilator_id(cursor) if 'get_invigilator_id' in globals() else 1
-                    trigger_dashboard_alert(invigilator_id, f"Unknown face detected in Exam {session_id}.", "Security Alert") if 'trigger_dashboard_alert' in globals() else None
+                    # NEW: Log to recognition_event table
+                    cursor.execute("INSERT INTO recognition_event (session_id, event_type, matric_id, name, distance) VALUES (?, 'success', ?, ?, ?)", 
+                                   (int(session_id), matric_id, name, float(distance)))
+                    conn.commit()
                     
-                    unknown_counter += 1
-                    last_unknown_save_time = time.time()
-                    
-            elif attendance_status == "NOT_REGISTERED": # WRONG HALL
-                if (time.time() - last_unauthorized_save_time) > 4.0:
-                    file_path = os.path.join(save_dir, f"unauthorized_{matric_id}_{unauthorized_counter:02d}.jpg")
-                    cv2.imwrite(file_path, face_crop_expanded)
-                    try: os.chmod(file_path, 0o666)
-                    except: pass
-                    
-                    invigilator_id = get_invigilator_id(cursor) if 'get_invigilator_id' in globals() else 1
-                    trigger_dashboard_alert(invigilator_id, f"Wrong Hall: {name} ({matric_id}) detected in Exam {session_id}.", "Security Alert") if 'trigger_dashboard_alert' in globals() else None
-                    
-                    unauthorized_counter += 1
-                    last_unauthorized_save_time = time.time()
-                    
-            elif user_id not in saved_recognized: # NORMAL RECOGNIZED
-                file_path = os.path.join(save_dir, f"{user_id}.jpg")
-                cv2.imwrite(file_path, face_crop_expanded)
-                try: os.chmod(file_path, 0o666)
-                except: pass
-                saved_recognized.add(user_id)
+                    saved_recognized.add(user_id)
+            except mariadb.Error as e:
+                print(f"DB Insert Error: {e}", flush=True)
 
             display_name = "UNAUTHORIZED" if attendance_status == "NOT_REGISTERED" else name
             with cache_lock:

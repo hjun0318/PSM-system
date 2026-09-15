@@ -59,7 +59,10 @@ $role_permissions = [
         'api-toggle-autostart.php',
         'view-student.php',
         'serve-image.php',
-        'view-camera.php'
+        'view-camera.php',
+        'exam-session-management.php',
+        'view-exam-session.php',
+        'exam-scheduling-old.php'
     ],
     
     'exam invigilator' => [
@@ -75,7 +78,9 @@ $role_permissions = [
         'api-notifications.php',
         'api-generate-report.php',
         'api-active-exams.php',
-        'api-toggle-autostart.php'
+        'api-toggle-autostart.php',
+        'exam-session-management.php',
+        'view-exam-session.php'
     ],
     
     'student' => [

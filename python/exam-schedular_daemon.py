@@ -42,7 +42,7 @@ def check_and_start_exams():
         query_start = """
             SELECT session_id, exam_hall_id 
             FROM exam_session 
-            WHERE LOWER(status) = 'off' 
+            WHERE LOWER(status) IN ('off', 'scheduled') 
             AND is_auto_start = 1 
             AND CONCAT(exam_date, ' ', IFNULL(auto_start_time, start_time)) <= NOW() 
             AND CONCAT(exam_date, ' ', IFNULL(auto_end_time, end_time)) > NOW()
@@ -63,11 +63,12 @@ def check_and_start_exams():
             trigger_api("start-exam", session_id)
             
         # --- 2. AUTO-STOP ---
+        # UPDATED: Now checks is_auto_end = 1 specifically
         query_stop = """
             SELECT session_id 
             FROM exam_session 
             WHERE LOWER(status) IN ('active', 'starting')
-            AND is_auto_start = 1 
+            AND is_auto_end = 1 
             AND CONCAT(exam_date, ' ', IFNULL(auto_end_time, end_time)) <= NOW()
         """
         cursor.execute(query_stop)

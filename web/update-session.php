@@ -89,10 +89,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
     }
 
     // Redirect immediately to view the updates
-    header("Location: exam-timetable.php");
+    header("Location: exam-session-management.php");
     exit();
 } else {
-    header("Location: exam-timetable.php");
+    header("Location: exam-session-management.php");
     exit();
 }
 ?>
