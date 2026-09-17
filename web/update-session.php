@@ -23,19 +23,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
                 $parsed = parse_url($url);
                 $host = $parsed['host'] ?? '';
                 
-                // Route to the correct default port based on the URL scheme
                 $scheme = strtolower($parsed['scheme'] ?? 'http');
                 $port = $parsed['port'] ?? ($scheme === 'rtsp' ? 554 : 80);
                 
                 $actual_status = 'offline';
                 if ($host) {
-                    $fp = @fsockopen($host, $port, $errno, $errstr, 1); // 1-second fast ping
+                    $fp = @fsockopen($host, $port, $errno, $errstr, 1);
                     if ($fp) {
                         fclose($fp);
                         $actual_status = 'active';
                     }
                 }
-                // Update the database so Python knows exactly which cameras are alive right now
                 mysqli_query($conn, "UPDATE camera SET operational_status = '$actual_status' WHERE camera_id = $cam_id");
             }
         }
@@ -52,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
         curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type:application/json']);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 2); // 2 second timeout so UI doesn't hang
+        curl_setopt($ch, CURLOPT_TIMEOUT, 2);
         curl_exec($ch);
         curl_close($ch);
 
@@ -80,16 +78,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
         $report_url = "$protocol://$host$path/api-generate-report.php?session_id=$session_id";
         
         $ch_pdf = curl_init($report_url);
-        // Pass the session cookie so auth.php succeeds during the background request
         curl_setopt($ch_pdf, CURLOPT_COOKIE, session_name() . '=' . session_id());
         curl_setopt($ch_pdf, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch_pdf, CURLOPT_TIMEOUT, 5); // Allow up to 5 seconds for DomPDF to render and save
+        curl_setopt($ch_pdf, CURLOPT_TIMEOUT, 5); 
         curl_exec($ch_pdf);
         curl_close($ch_pdf);
     }
 
-    // Redirect immediately to view the updates
-    header("Location: exam-session-management.php");
+    // Redirect immediately to view the specific exam session
+    header("Location: view-exam-session.php?id=" . $session_id);
     exit();
 } else {
     header("Location: exam-session-management.php");

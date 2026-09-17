@@ -54,13 +54,37 @@
     }
     $calendar_events_json = json_encode($calendar_events);
 
-    // --- NEW: Fetch All Exam Halls for Tab 3 ---
-    $halls_query = "SELECT exam_hall_id, location, capacity, layout_rows, layout_cols FROM exam_hall ORDER BY location ASC";
+    // --- NEW: Fetch All Exam Halls & Their Scheduled Sessions for Tab 3 ---
+    $halls_query = "
+        SELECT 
+            eh.exam_hall_id, eh.location, eh.capacity, eh.layout_rows, eh.layout_cols,
+            es.session_id, es.exam_date, es.start_time, es.end_time, es.status,
+            c.course_code, c.course_name,
+            (SELECT COUNT(*) FROM registered_course rc WHERE rc.course_code = c.course_code) as enrolled_students
+        FROM exam_hall eh
+        LEFT JOIN exam_session es ON eh.exam_hall_id = es.exam_hall_id AND LOWER(es.status) NOT IN ('ended', 'completed')
+        LEFT JOIN course c ON es.course_code = c.course_code
+        ORDER BY eh.location ASC, es.exam_date ASC, es.start_time ASC
+    ";
+    
     $halls_result = mysqli_query($conn, $halls_query);
-    $all_exam_halls = [];
+    $grouped_halls = [];
     if ($halls_result) {
         while ($row = mysqli_fetch_assoc($halls_result)) {
-            $all_exam_halls[] = $row;
+            $hid = $row['exam_hall_id'];
+            if (!isset($grouped_halls[$hid])) {
+                $grouped_halls[$hid] = [
+                    'exam_hall_id' => $row['exam_hall_id'],
+                    'location' => $row['location'],
+                    'capacity' => $row['capacity'],
+                    'layout_rows' => $row['layout_rows'],
+                    'layout_cols' => $row['layout_cols'],
+                    'sessions' => []
+                ];
+            }
+            if ($row['session_id']) {
+                $grouped_halls[$hid]['sessions'][] = $row;
+            }
         }
     }
 ?>
@@ -96,9 +120,17 @@
             
             <!-- 1. Top Navigation Pills -->
             <div class="nav-pills">
-                <button class="pill-btn active" onclick="switchTab('coursesTab', this)">Courses</button>
-                <button class="pill-btn" onclick="switchTab('calendarTab', this)">Calendar</button>
-                <button class="pill-btn" onclick="switchTab('hallsTab', this)">Exam Halls</button>
+                <button class="pill-btn" onclick="switchTab('coursesTab', this)">
+                    Courses
+                </button>
+
+                <button class="pill-btn" onclick="switchTab('calendarTab', this)">
+                    Calendar
+                </button>
+
+                <button class="pill-btn" onclick="switchTab('hallsTab', this)">
+                    Exam Halls
+                </button>
             </div>
 
             <!-- 2. Global Search Bar & View Toggles -->
@@ -120,7 +152,7 @@
             </div>
 
             <!-- TAB 1: COURSES (12.png) -->
-            <div id="coursesTab" class="tab-content active">
+            <div id="coursesTab" class="tab-content">
                 <table class="scheduling-table">
                     <thead>
                         <tr>
@@ -187,26 +219,70 @@
                 <div id="examCalendar" style="min-height: 600px;"></div>
             </div>
 
-            <!-- TAB 3: EXAM HALLS (18.png) -->
+            <!-- TAB 3: EXAM HALLS -->
             <div id="hallsTab" class="tab-content">
+                <div style="display: flex; justify-content: flex-end; margin-bottom: 1rem;">
+                    <button class="btn-continue" onclick="openHallModal('add')">+ Add New Hall</button>
+                </div>
                 <div class="halls-display-grid">
-                    <?php foreach ($all_exam_halls as $hall): ?>
+                    <?php foreach ($grouped_halls as $hall): 
+                        $has_exams = count($hall['sessions']) > 0;
+                        $lock_status = $has_exams ? 'true' : 'false';
+                    ?>
                         <div class="hall-display-card">
-                            <div class="hall-header">
-                                <div class="hall-icon">
-                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="20" height="20"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                            <!-- Card Header -->
+                            <div class="hall-header-flex">
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <svg fill="currentColor" viewBox="0 0 20 20" width="24" height="24"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
+                                    <h3 class="hall-title-main"><?= htmlspecialchars($hall['location']) ?></h3>
                                 </div>
-                                <div class="hall-title"><?= htmlspecialchars($hall['location']) ?></div>
+                                <span class="capacity-pill"><?= $hall['capacity'] ?> seats</span>
                             </div>
+
+                            <p class="scheduled-label">Scheduled Exams</p>
                             
-                            <div class="hall-stats-grid">
-                                <div class="hall-stat-box">
-                                    <span class="stat-label">Capacity</span>
-                                    <span class="stat-value"><?= $hall['capacity'] ?> <span style="font-size:0.85rem; color:#6b7280; font-weight:500;">seats</span></span>
-                                </div>
-                                <div class="hall-stat-box">
-                                    <span class="stat-label">Layout Grid</span>
-                                    <span class="stat-value"><?= $hall['layout_rows'] ?> <span style="font-size:0.85rem; color:#6b7280; font-weight:500;">x</span> <?= $hall['layout_cols'] ?></span>
+                            <!-- Scheduled Exams List -->
+                            <div class="scheduled-exams-container">
+                                <?php if ($has_exams): ?>
+                                    <?php foreach ($hall['sessions'] as $session): 
+                                        // Format times to match mockup (e.g., 9:00a.m.)
+                                        $start_format = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date('g:ia', strtotime($session['start_time'])));
+                                        $end_format = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date('g:ia', strtotime($session['end_time'])));
+                                    ?>
+                                        <div class="session-inner-card">
+                                            <div class="session-course-title"><?= htmlspecialchars($session['course_code'] . ' ' . $session['course_name']) ?></div>
+                                            
+                                            <div class="session-detail-row">
+                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                                <?= date('j F Y', strtotime($session['exam_date'])) ?>
+                                            </div>
+                                            <div class="session-detail-row">
+                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                                <?= $start_format ?>-<?= $end_format ?>
+                                            </div>
+                                            <div class="session-detail-row">
+                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                                                <?= $session['enrolled_students'] ?> students
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <div class="session-inner-card" style="background: transparent; border: 1px dashed #d1d5db; text-align: center; color: #6b7280; padding: 1.5rem;">
+                                        No upcoming exams scheduled. Layout is unlocked.
+                                    </div>
+                                <?php endif; ?>
+
+                                <!-- Action Buttons -->
+                                <div style="display: flex; gap: 0.5rem; margin-top: auto;">
+                                    <button type="button" class="btn-edit-hall" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" 
+                                        onclick="openHallModal('edit_info', <?= $hall['exam_hall_id'] ?>, '<?= htmlspecialchars(addslashes($hall['location']), ENT_QUOTES) ?>', <?= $hall['capacity'] ?>, <?= $hall['layout_rows'] ?>, <?= $hall['layout_cols'] ?>)">
+                                        Edit Info
+                                    </button>
+                                    
+                                    <button type="button" class="btn-edit-hall <?= $has_exams ? 'locked' : '' ?>" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" 
+                                        onclick="openHallEditor(<?= $hall['exam_hall_id'] ?>, <?= $lock_status ?>, '<?= htmlspecialchars(addslashes($hall['location']), ENT_QUOTES) ?>', <?= $hall['capacity'] ?>, <?= $hall['layout_rows'] ?>, <?= $hall['layout_cols'] ?>)">
+                                        <?= $has_exams ? 'Grid Locked' : 'Edit Grid' ?>
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -273,25 +349,6 @@
 
                     <!-- STEP 2: Seat Map -->
                     <div id="step2" class="step-content">
-                        
-                        <!-- NEW: Grid Dimension Editor -->
-                        <!-- NEW: Grid Dimension & Capacity Editor -->
-                        <div style="display: flex; gap: 1.5rem; margin-bottom: 1.5rem; align-items: center; background: #f9fafb; padding: 1rem; border-radius: 0.75rem; border: 1px solid #e5e7eb; flex-wrap: wrap;">
-                            <label style="font-weight: 600; font-size: 0.95rem; color: #111827;">Hall Layout:</label>
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <span style="font-size: 0.85rem; color: #4b5563; font-weight: 500;">Capacity</span>
-                                <input type="number" id="editHallCapacity" min="1" class="form-input" style="width: 80px; padding: 0.4rem;">
-                            </div>
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <span style="font-size: 0.85rem; color: #4b5563; font-weight: 500;">Rows</span>
-                                <input type="number" id="editGridRows" min="1" max="100" class="form-input" style="width: 80px; padding: 0.4rem;">
-                            </div>
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <span style="font-size: 0.85rem; color: #4b5563; font-weight: 500;">Columns</span>
-                                <input type="number" id="editGridCols" min="1" max="100" class="form-input" style="width: 80px; padding: 0.4rem;">
-                            </div>
-                            <button class="btn-action primary" onclick="applyNewGridDimensions()">Update Layout</button>
-                        </div>
 
                         <div class="seat-map-layout">
                             <div class="seat-map-main">
@@ -299,6 +356,7 @@
                                     <div class="legend-item"><div class="seat-box seat-assigned"></div> Assigned</div>
                                     <div class="legend-item"><div class="seat-box seat-available"></div> Available</div>
                                     <div class="legend-item"><div class="seat-box seat-selected"></div> Selected</div>
+                                    <div class="legend-item"><div class="seat-box seat-blocked"></div> Taken (Other Exam)</div>
                                 </div>
                                 <div class="lecturer-desk">Lecturer Desk</div>
                                 
@@ -387,6 +445,62 @@
                 </div>
             </div>
 
+            <!-- ================= HALL MANAGEMENT MODAL ================= -->
+            <div id="hallModal" class="modal-overlay hidden">
+                <div class="modal-container" style="max-width: 650px;">
+                    <div class="modal-header">
+                        <h2 id="hallModalTitle">Manage Exam Hall</h2>
+                    </div>
+                    <div class="step-content active" style="padding: 1.5rem; display: block; max-height: 75vh; overflow-y: auto;">
+                        <input type="hidden" id="hallIdInput">
+                        <input type="hidden" id="hallModeInput">
+
+                        <!-- SECTION 1: Basic Info -->
+                        <div id="hallInfoSection">
+                            <div class="form-group" style="margin-bottom: 1rem;">
+                                <label>Hall Name / Location</label>
+                                <input type="text" id="hallLocation" class="form-input" placeholder="e.g. DSI">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 1rem;">
+                                <label>Total Capacity</label>
+                                <input type="number" id="hallCapacity" class="form-input" placeholder="e.g. 200" onkeyup="generateGridPreview()" onchange="generateGridPreview()">
+                            </div>
+                        </div>
+
+                        <!-- SECTION 2: Grid Layout & Preview -->
+                        <div id="hallLayoutSection">
+                            <div style="background: #fffbeb; border: 1px solid #fde68a; padding: 0.75rem; border-radius: 0.5rem; margin-bottom: 1.5rem; font-size: 0.85rem; color: #92400e; display: flex; gap: 0.5rem; align-items: flex-start;">
+                                <svg fill="currentColor" viewBox="0 0 20 20" width="16" height="16" style="margin-top: 2px;"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                                Changing grid dimensions will immediately affect how future seating arrangements are mapped.
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+                                <div class="form-group">
+                                    <label>Grid Rows</label>
+                                    <input type="number" id="hallRows" class="form-input" onkeyup="generateGridPreview()" onchange="generateGridPreview()">
+                                </div>
+                                <div class="form-group">
+                                    <label>Grid Columns</label>
+                                    <input type="number" id="hallCols" class="form-input" onkeyup="generateGridPreview()" onchange="generateGridPreview()">
+                                </div>
+                            </div>
+
+                            <!-- LIVE PREVIEW AREA -->
+                            <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1.5rem; text-align: center; overflow-x: auto;">
+                                <h4 style="margin: 0 0 1rem 0; font-size: 0.9rem; color: #4b5563;">Layout Preview</h4>
+                                <div id="miniGridPreview" class="seat-grid" style="justify-content: center; margin: 0 auto;">
+                                    <!-- JS will dynamically inject the visual seats here -->
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn-cancel" onclick="closeHallModal()">Cancel</button>
+                        <button type="button" class="btn-continue success" onclick="saveHall()">Save Changes</button>
+                    </div>
+                </div>
+            </div>
+
         </main>
     </div>
 
@@ -463,6 +577,113 @@
             });
             calendar.render();
         });
+
+        // ================= INITIALIZATION =================
+        document.addEventListener('DOMContentLoaded', function () {
+            // ================= TAB MEMORY =================
+            const savedTab = localStorage.getItem('activeExamTab') || 'coursesTab';
+            const tabButton = document.querySelector(
+                `.pill-btn[onclick*="'${savedTab}'"]`
+            );
+
+            if (tabButton && document.getElementById(savedTab)) {
+                switchTab(savedTab, tabButton);
+            } else {
+                // If saved tab doesn't exist, fall back to Courses
+                const coursesButton = document.querySelector(
+                    `.pill-btn[onclick*="'coursesTab'"]`
+                );
+
+                if (coursesButton) {
+                    switchTab('coursesTab', coursesButton);
+                }
+            }
+
+            // ================= MODAL LISTENERS =================
+            const examDate = document.getElementById('examDate');
+            const examStart = document.getElementById('examStartTime');
+            const examEnd = document.getElementById('examEndTime');
+
+            if (examDate) {
+                examDate.addEventListener('change', fetchAvailableHalls);
+            }
+            if (examStart) {
+                examStart.addEventListener('change', fetchAvailableHalls);
+            }
+            if (examEnd) {
+                examEnd.addEventListener('change', fetchAvailableHalls);
+            }
+
+            // ================= GLOBAL SEARCH =================
+            const searchInput = document.getElementById('globalSearch');
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function (e) {
+
+                    const searchTerm = e.target.value.toLowerCase();
+
+                    document.querySelectorAll('#coursesTab tbody tr').forEach(row => {
+                        row.style.display =
+                            row.innerText.toLowerCase().includes(searchTerm)
+                                ? ''
+                                : 'none';
+                    });
+
+                    document.querySelectorAll('.hall-display-card').forEach(card => {
+                        card.style.display =
+                            card.innerText.toLowerCase().includes(searchTerm)
+                                ? ''
+                                : 'none';
+                    });
+                });
+            }
+        });
+
+
+        function switchTab(tabId, btnElement) {
+            // Remove active from ALL tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+
+            // Remove active from ALL buttons
+            document.querySelectorAll('.pill-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            // Activate selected tab
+            const selectedTab = document.getElementById(tabId);
+            if (selectedTab) {
+                selectedTab.classList.add('active');
+            }
+            // Activate selected button
+            if (btnElement) {
+                btnElement.classList.add('active');
+            }
+
+            // SAVE MEMORY
+            localStorage.setItem('activeExamTab', tabId);
+
+            // Calendar-specific logic
+            const toggles = document.getElementById('calendarViewToggles');
+
+            if (tabId === 'calendarTab') {
+                if (toggles) {
+                    toggles.style.display = 'flex';
+                }
+
+                setTimeout(() => {
+                    if (typeof calendar !== 'undefined' && calendar) {
+                        calendar.updateSize();
+                    }
+                }, 50);
+
+            } else {
+                if (toggles) {
+                    toggles.style.display = 'none';
+                }
+            }
+        }
     </script>
 </body>
 </html>

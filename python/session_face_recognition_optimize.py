@@ -18,7 +18,7 @@ from flask import Flask, Response
 from dotenv import load_dotenv
 
 load_dotenv()
-FLASK_PORT = int(os.getenv("FLASK_PORT", "5001"))
+FLASK_PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 5001
 
 # ==========================================
 # 0. CONSTANTS & GLOBALS
@@ -247,14 +247,23 @@ def query_best_match_inmemory(live_vector, distance_threshold):
 
 def mark_attendance(conn, cursor, session_id, matric_id):
     try:
-        cursor.execute("SELECT status FROM attendance_record WHERE session_id = ? AND matric_id = ?", (int(session_id), matric_id))
+        # NOTE: Change 'seat_no' if your database uses a different column name!
+        cursor.execute("SELECT status, seat_no FROM attendance_record WHERE session_id = ? AND matric_id = ?", (int(session_id), matric_id))
         result = cursor.fetchone()
-        if not result: return "NOT_REGISTERED"
-        if result[0].lower() == 'attend': return True
+        
+        if not result: return "NOT_REGISTERED", "-"
+        
+        status = result[0]
+        seat = result[1] if result[1] else "Unassigned"
+        
+        if status.lower() == 'attend': return True, seat
+        
         cursor.execute("UPDATE attendance_record SET status = 'Attend', timestamp = NOW() WHERE session_id = ? AND matric_id = ?", (int(session_id), matric_id))
         conn.commit()
-        return True
-    except mariadb.Error: return False
+        return True, seat
+    except mariadb.Error as e:
+        print(f"Attendance DB Error: {e}")
+        return False, "-"
 
 def update_session_status(status_string):
     try:
@@ -284,6 +293,7 @@ def background_recognition_worker(session_id):
         try:
             conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
             cursor = conn.cursor()
+            cursor.execute("SET time_zone = '+08:00'")
         except mariadb.Error: conn, cursor = None, None
 
     connect_db()
@@ -309,10 +319,14 @@ def background_recognition_worker(session_id):
             name, matric_id, distance, user_id = query_best_match_inmemory(embedding.flatten(), RECOGNITION_DISTANCE_THRESHOLD)
             
             attendance_status = None
+            seat_number = "-"
             if matric_id:
                 with marked_students_lock:
                     if matric_id not in marked_students:
-                        attendance_status = mark_attendance(conn, cursor, session_id, matric_id)
+                        # Unpack the two values returned by the updated function
+                        att_result = mark_attendance(conn, cursor, session_id, matric_id)
+                        attendance_status, seat_number = att_result[0], att_result[1]
+                        
                         if attendance_status in (True, "NOT_REGISTERED"):
                             marked_students.add(matric_id)
 
@@ -372,9 +386,9 @@ def background_recognition_worker(session_id):
                     try: os.chmod(file_path, 0o666)
                     except: pass
                     
-                    # NEW: Log to recognition_event table
-                    cursor.execute("INSERT INTO recognition_event (session_id, event_type, matric_id, name, distance) VALUES (?, 'success', ?, ?, ?)", 
-                                   (int(session_id), matric_id, name, float(distance)))
+                    # NEW: Include 'seat' in the query and pass the seat_number!
+                    cursor.execute("INSERT INTO recognition_event (session_id, event_type, matric_id, name, seat, distance) VALUES (?, 'success', ?, ?, ?, ?)", 
+                                   (int(session_id), matric_id, name, seat_number, float(distance)))
                     conn.commit()
                     
                     saved_recognized.add(user_id)

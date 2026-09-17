@@ -7,15 +7,16 @@
 while (ob_get_level() > 0) { @ob_end_clean(); }
 session_write_close();
 
-$pythonPort = getenv('FLASK_PORT') ?: '5001';
-
 $cam_id = isset($_GET['cam']) ? intval($_GET['cam']) : 0;
-$url = "http://python:" . $pythonPort . "/video_feed/" . $cam_id;
+
+// Change 'python' to 'central_ai_engine' to match the docker-compose service name
+$pythonPort = '5005'; 
+$url = "http://central_ai_engine:" . $pythonPort . "/video_feed/" . $cam_id;
 
 // 2. Disable Nginx/Apache buffering with special headers
 header("Content-Type: multipart/x-mixed-replace; boundary=frame");
 header("Cache-Control: no-cache, no-store, must-revalidate");
-header("X-Accel-Buffering: no"); // CRITICAL for Nginx
+header("X-Accel-Buffering: no");
 
 $ch = curl_init();
 curl_setopt($ch, CURLOPT_URL, $url);

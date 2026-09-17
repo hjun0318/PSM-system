@@ -70,7 +70,7 @@ services:
     # Override the default Dockerfile command to run the new script instead
     command: python3 /app/camera_preview.py
 
-  camera_monnitor:
+  camera_monitor:
     build:
       context: .
       dockerfile: Dockerfile.python
@@ -80,6 +80,24 @@ services:
       - db
     # Override the default Dockerfile command to run the new script instead
     command: python3 /app/camera_monitor_daemon.py
+
+  central_ai_engine:
+      build:
+        context: .
+        dockerfile: Dockerfile.python
+      volumes:
+        - ./python:/app
+        - ./shared:/app/shared # CRITICAL: Added so it can save face images
+      depends_on:
+        - db
+      command: python3 /app/central_ai_engine.py
+      deploy: # CRITICAL: Added so it can access the NVIDIA graphics card
+        resources:
+          reservations:
+            devices:
+              - driver: nvidia
+                count: 1
+                capabilities: [gpu]
 
 volumes:
   db_data:

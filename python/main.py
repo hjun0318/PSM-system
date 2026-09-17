@@ -1,6 +1,5 @@
 from fastapi import FastAPI, BackgroundTasks
 from pydantic import BaseModel
-import subprocess
 import os
 import sys
 import cv2
@@ -14,9 +13,7 @@ from insightface.app import FaceAnalysis
 
 app = FastAPI()
 
-running_exams = {}
-
-# 1. Initialize the InsightFace Buffalo_L Model ONCE
+# Initialize the model just for Face Registration tasks
 face_app = FaceAnalysis(name='buffalo_l', providers=['CUDAExecutionProvider'])
 face_app.prepare(ctx_id=0, det_size=(640, 640), det_thresh=0.1)
 
@@ -27,54 +24,35 @@ class FaceRegistration(BaseModel):
     user_id: int
     folder_path: str
 
-def run_exam_recognition(session_id: int):
-    log_path = f"/app/shared/exam_{session_id}_debug.log"
-    print(f"[DEBUG] Attempting to spawn recognition script for session {session_id}", flush=True)
-    
-    try:
-        with open(log_path, "w") as log_file:
-            log_file.write(f"Spawning session {session_id}...\n")
-            process = subprocess.Popen(
-                [sys.executable, "session_face_recognition_optimize.py", str(session_id)],
-                stdout=log_file,
-                stderr=subprocess.STDOUT
-            )
-            running_exams[session_id] = process
-            process.wait()
-            log_file.write(f"\nProcess exited with code: {process.returncode}\n")
-            print(f"[DEBUG] Session {session_id} exited with code {process.returncode}", flush=True)
-    except Exception as e:
-        print(f"[ERROR] Failed to spawn process: {e}", flush=True)
-        with open(log_path, "a") as log_file:
-            log_file.write(f"\nCRITICAL ERROR spawning subprocess: {str(e)}\n")
-    finally:
-        if session_id in running_exams:
-            del running_exams[session_id]
-
 @app.post("/start-exam")
-def start_exam(req: ExamSessionRequest, background_tasks: BackgroundTasks):
-    print(f"[DEBUG] Received HTTP POST /start-exam for session_id: {req.session_id}", flush=True)
-    if req.session_id in running_exams:
-        print(f"[WARNING] Session {req.session_id} is already running.", flush=True)
-        return {"status": "error", "message": "Exam is already running"}
+def start_exam(req: ExamSessionRequest):
+    try:
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+        cursor.execute("UPDATE exam_session SET status = 'Active' WHERE session_id = ?", (req.session_id,))
+        conn.commit()
+        conn.close()
+        print(f"[DEBUG] Auto-Start: Exam {req.session_id} set to Active in DB.", flush=True)
+    except Exception as e:
+        print(f"[ERROR] Auto-Start DB update failed: {e}", flush=True)
         
-    background_tasks.add_task(run_exam_recognition, req.session_id)
     return {"status": "started", "session_id": req.session_id}
 
 @app.post("/stop-exam")
 def stop_exam(req: ExamSessionRequest):
-    print(f"[DEBUG] Received HTTP POST /stop-exam for session_id: {req.session_id}", flush=True)
-    session_id = req.session_id
-    if session_id in running_exams:
-        process = running_exams[session_id]
-        process.terminate()
-        del running_exams[session_id]
-        return {"status": "stopped", "session_id": session_id}
+    try:
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+        cursor.execute("UPDATE exam_session SET status = 'Ended' WHERE session_id = ?", (req.session_id,))
+        conn.commit()
+        conn.close()
+        print(f"[DEBUG] Auto-Stop: Exam {req.session_id} set to Ended in DB.", flush=True)
+    except Exception as e:
+        print(f"[ERROR] Auto-Stop DB update failed: {e}", flush=True)
         
-    return {"status": "ignored", "message": "No active process found"}
+    return {"status": "stopped", "session_id": req.session_id}
 
 # --- Face Registration Logic ---
-
 def reduce_brightness(image):
     gamma = 0.6  
     invGamma = 1.0 / gamma

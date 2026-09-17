@@ -19,6 +19,7 @@ $date = $data['date'] ?? '';
 $start_time = $data['start_time'] ?? '';
 $end_time = $data['end_time'] ?? '';
 $required_capacity = intval($data['students'] ?? 0);
+$current_session_id = intval($data['session_id'] ?? 0);
 
 if (empty($date) || empty($start_time) || empty($end_time)) {
     ob_clean();
@@ -27,51 +28,53 @@ if (empty($date) || empty($start_time) || empty($end_time)) {
     exit();
 }
 
-$halls_query = "SELECT exam_hall_id, location, capacity, layout_rows, layout_cols FROM exam_hall";
-$halls_result = mysqli_query($conn, $halls_query);
+// Fetch all halls and calculate occupied seats based on overlapping sessions
+$query = "
+    SELECT eh.exam_hall_id, eh.location, eh.capacity, eh.layout_rows, eh.layout_cols,
+        COALESCE((
+            SELECT COUNT(seat.seat_number) 
+            FROM exam_seat seat
+            JOIN exam_session es ON seat.session_id = es.session_id
+            WHERE es.exam_hall_id = eh.exam_hall_id 
+            AND es.exam_date = ? 
+            AND (es.start_time < ? AND es.end_time > ?) 
+            AND es.session_id != ?
+        ), 0) as occupied_seats
+    FROM exam_hall eh
+    ORDER BY eh.capacity ASC
+";
 
-if (!$halls_result) {
-    ob_clean();
-    header('Content-Type: application/json');
-    echo json_encode(["status" => "error", "message" => "SQL Error: " . mysqli_error($conn)]);
-    exit();
-}
+$stmt = mysqli_prepare($conn, $query);
+mysqli_stmt_bind_param($stmt, "sssi", $date, $end_time, $start_time, $current_session_id);
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
 
 $available_halls = [];
 
-while ($hall = mysqli_fetch_assoc($halls_result)) {
-    $hall_id = $hall['exam_hall_id'];
+while ($row = mysqli_fetch_assoc($result)) {
+    $remaining_capacity = $row['capacity'] - $row['occupied_seats'];
     
-    $current_session_id = intval($data['session_id'] ?? 0);
-    
-    $conflict_query = "
-        SELECT session_id FROM exam_session 
-        WHERE exam_hall_id = $hall_id 
-        AND exam_date = '$date'
-        AND session_id != $current_session_id 
-        AND (
-            (start_time <= '$start_time' AND end_time > '$start_time') OR
-            (start_time < '$end_time' AND end_time >= '$end_time') OR
-            (start_time >= '$start_time' AND end_time <= '$end_time')
-        )
-        LIMIT 1
-    ";
-    
-    $conflict_result = mysqli_query($conn, $conflict_query);
-    // $has_conflict = mysqli_num_rows($conflict_result) > 0;
-    $has_capacity = intval($hall['capacity']) >= $required_capacity;
-    
+    $is_available = true;
+    $reason = "Available";
+
+    // Block the hall if the remaining seats can't fit this specific course
+    if ($remaining_capacity < $required_capacity) {
+        $is_available = false;
+        $reason = "Insufficient capacity (" . $remaining_capacity . " left)";
+    }
+
     $available_halls[] = [
-        "exam_hall_id" => $hall['exam_hall_id'],
-        "location" => $hall['location'],
-        "capacity" => $hall['capacity'],
-        "layout_rows" => $hall['layout_rows'],
-        "layout_cols" => $hall['layout_cols'],
-        // "is_available" => !$has_conflict && $has_capacity,
-        "is_available" => $has_capacity,
-        "reason" => !$has_capacity ? "Insufficient capacity" :  "Available"
+        "exam_hall_id" => $row['exam_hall_id'],
+        "location" => $row['location'],
+        "total_capacity" => $row['capacity'], // JS needs this to validate the grid layout
+        "remaining_capacity" => $remaining_capacity,
+        "layout_rows" => $row['layout_rows'],
+        "layout_cols" => $row['layout_cols'],
+        "is_available" => $is_available,
+        "reason" => $reason
     ];
 }
+mysqli_stmt_close($stmt);
 
 ob_clean(); 
 header('Content-Type: application/json');

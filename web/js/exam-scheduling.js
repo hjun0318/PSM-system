@@ -1,10 +1,110 @@
-// Simple UI Tab Switcher
-function switchTab(tabId, btnElement) {
-    document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
-    document.querySelectorAll('.pill-btn').forEach(btn => btn.classList.remove('active'));
+// --- 2. HALL MANAGEMENT ---
+function openHallModal(mode, hallId = null, location = '', capacity = '', rows = '', cols = '') {
+    document.getElementById('hallIdInput').value = hallId || '';
+    document.getElementById('hallLocation').value = location;
+    document.getElementById('hallCapacity').value = capacity;
+    document.getElementById('hallRows').value = rows;
+    document.getElementById('hallCols').value = cols;
+    document.getElementById('hallModeInput').value = mode;
     
-    document.getElementById(tabId).classList.add('active');
-    btnElement.classList.add('active');
+    const infoSec = document.getElementById('hallInfoSection');
+    const layoutSec = document.getElementById('hallLayoutSection');
+    const title = document.getElementById('hallModalTitle');
+
+    if (mode === 'add') {
+        title.innerText = 'Add New Exam Hall';
+        infoSec.style.display = 'block';
+        layoutSec.style.display = 'block';
+    } else if (mode === 'edit_info') {
+        title.innerText = 'Edit Hall Info';
+        infoSec.style.display = 'block';
+        layoutSec.style.display = 'none';
+    } else if (mode === 'edit_layout') {
+        title.innerText = 'Edit Hall Grid';
+        infoSec.style.display = 'none';
+        layoutSec.style.display = 'block';
+    }
+    
+    document.getElementById('hallModal').classList.remove('hidden');
+    generateGridPreview(); // Render the preview immediately on open
+}
+
+function closeHallModal() {
+    document.getElementById('hallModal').classList.add('hidden');
+}
+
+function openHallEditor(hallId, isLocked, location, capacity, rows, cols) {
+    if (isLocked) {
+        alert("STRICT LOCK ACTIVE: You cannot edit this hall's physical grid layout because it is currently assigned to upcoming exams. You can still edit its basic info.");
+        return;
+    }
+    openHallModal('edit_layout', hallId, location, capacity, rows, cols);
+}
+
+// LIVE GRID PREVIEW GENERATOR
+function generateGridPreview() {
+    const rows = parseInt(document.getElementById('hallRows').value) || 0;
+    const cols = parseInt(document.getElementById('hallCols').value) || 0;
+    const capacity = parseInt(document.getElementById('hallCapacity').value) || 0;
+    const previewContainer = document.getElementById('miniGridPreview');
+    
+    if (rows < 1 || cols < 1) {
+        previewContainer.innerHTML = '<span style="color:#9ca3af; font-size:0.85rem;">Enter rows and columns to see preview</span>';
+        return;
+    }
+    
+    if ((rows * cols) > capacity) {
+        previewContainer.innerHTML = `<span style="color:#ef4444; font-size:0.85rem; font-weight:600;">Error: Grid size (${rows * cols}) exceeds Hall Capacity (${capacity})</span>`;
+        return;
+    }
+
+    previewContainer.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    previewContainer.innerHTML = '';
+    
+    let seatNum = 1;
+    for (let r = 1; r <= rows; r++) {
+        for (let c = 1; c <= cols; c++) {
+            let seat = document.createElement('div');
+            seat.className = 'seat available';
+            seat.style.width = '30px'; // Scaled down for modal preview
+            seat.style.height = '30px';
+            seat.style.fontSize = '0.7rem';
+            seat.style.cursor = 'default';
+            seat.innerText = seatNum;
+            previewContainer.appendChild(seat);
+            seatNum++;
+        }
+    }
+}
+
+async function saveHall() {
+    const payload = {
+        hall_id: document.getElementById('hallIdInput').value,
+        location: document.getElementById('hallLocation').value,
+        capacity: document.getElementById('hallCapacity').value,
+        layout_rows: document.getElementById('hallRows').value,
+        layout_cols: document.getElementById('hallCols').value
+    };
+
+    if (!payload.location || !payload.capacity || !payload.layout_rows || !payload.layout_cols) {
+        return alert("All fields are required.");
+    }
+    if ((payload.layout_rows * payload.layout_cols) > payload.capacity) {
+        return alert("Grid size cannot exceed total capacity.");
+    }
+
+    try {
+        const res = await fetch('api-save-hall.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.status === 'success') window.location.reload();
+        else alert("Error: " + data.message);
+    } catch (e) {
+        alert("Failed to save hall.");
+    }
 }
 
 function openScheduleModal(courseCode, sessionId) {
@@ -31,9 +131,7 @@ let unassignedStudents = [];
 let currentlySelectedSeatDiv = null;
 let currentSessionId = null;
 
-document.getElementById('examDate').addEventListener('change', fetchAvailableHalls);
-document.getElementById('examStartTime').addEventListener('change', fetchAvailableHalls);
-document.getElementById('examEndTime').addEventListener('change', fetchAvailableHalls);
+let globalOtherAllocations = [];
 
 async function openScheduleModal(courseCode, courseName, studentCount, sessionId, examDate, startTime, endTime, hallId) {
     selectedCourseCode = courseCode;
@@ -101,7 +199,12 @@ async function nextStep() {
                 credentials: 'include',
                 body: JSON.stringify({ 
                     course_code: selectedCourseCode,
-                    session_id: currentSessionId 
+                    session_id: currentSessionId,
+                    // NEW: Send time and hall data to check for overlapping exams
+                    exam_date: document.getElementById('examDate').value,
+                    start_time: document.getElementById('examStartTime').value,
+                    end_time: document.getElementById('examEndTime').value,
+                    hall_id: selectedHallId
                 })
             });
             
@@ -109,13 +212,13 @@ async function nextStep() {
             if (data.status === 'success') {
                 allStudents = data.students;
                 let existingAllocations = data.existing_allocations || [];
+                globalOtherAllocations = data.other_allocations || []; // NEW: Save blocked seats
                 
-                // Set the dimension inputs
-                document.getElementById('editHallCapacity').value = selectedHallCapacity;
-                document.getElementById('editGridRows').value = selectedHallRows;
-                document.getElementById('editGridCols').value = selectedHallCols;
+                // document.getElementById('editHallCapacity').value = selectedHallCapacity;
+                // document.getElementById('editGridRows').value = selectedHallRows;
+                // document.getElementById('editGridCols').value = selectedHallCols;
                 
-                initializeSeatState(selectedHallRows, selectedHallCols, allStudents, existingAllocations);
+                initializeSeatState(selectedHallRows, selectedHallCols, allStudents, existingAllocations, globalOtherAllocations);
                 renderGridFromState();
                 currentStep = 2;
             } else {
@@ -123,18 +226,17 @@ async function nextStep() {
             }
         } catch (err) {
             alert("Network error fetching students.");
+            console.log(err);
         }
-
         document.getElementById('modalNextBtn').disabled = false;
         
     } else if (currentStep === 2) {
         if (unassignedStudents.length > 0) {
-            alert(`Action Required: You have ${unassignedStudents.length} student(s) who are not assigned to a seat. Please assign them before confirming.`);
+            alert(`Action Required: You have ${unassignedStudents.length} student(s) who are not assigned to a seat.`);
             return;
         }
         populateSummary();
         currentStep = 3;
-        
     } else if (currentStep === 3) {
         submitFinalSchedule();
         return;
@@ -226,16 +328,26 @@ function renderHalls(halls) {
         const isAvailable = hall.is_available;
         const card = document.createElement('div');
         card.className = `hall-card ${isAvailable ? '' : 'disabled'}`;
-        card.dataset.hallId = hall.exam_hall_id; // Store ID for auto-selection
+        card.dataset.hallId = hall.exam_hall_id; 
+        
+        // Dynamically style the capacity pill based on how many seats are left
+        let capacityColor = (hall.remaining_capacity < 20) ? 'background:#fef2f2; color:#ef4444;' : 'background:#e0e7ff; color:#3730a3;';
         
         let statusHtml = isAvailable 
             ? `<div style="color:#16a34a; font-size:0.85rem; font-weight:500; display:flex; align-items:center; gap:0.25rem;"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Available</div>`
             : `<div style="color:#ef4444; font-size:0.85rem; font-weight:500; display:flex; align-items:center; gap:0.25rem;"><svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg> ${hall.reason}</div>`;
 
         card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem; align-items:flex-start;">
                 <strong style="font-size:1.1rem; color:#111827;">${hall.location}</strong>
-                <span style="background:#e0e7ff; color:#3730a3; padding:0.1rem 0.6rem; border-radius:99px; font-size:0.75rem; font-weight:600;">${hall.capacity} seats</span>
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:0.25rem;">
+                    <span style="${capacityColor} padding:0.1rem 0.6rem; border-radius:99px; font-size:0.75rem; font-weight:600;">
+                        ${hall.remaining_capacity} left
+                    </span>
+                    <span style="font-size:0.7rem; color:#6b7280; font-weight:500;">
+                        Total: ${hall.total_capacity}
+                    </span>
+                </div>
             </div>
             ${statusHtml}
         `;
@@ -246,7 +358,7 @@ function renderHalls(halls) {
                 this.classList.add('selected');
                 selectedHallId = hall.exam_hall_id;
                 selectedHallName = hall.location;
-                selectedHallCapacity = hall.capacity;
+                selectedHallCapacity = hall.total_capacity; // Keep total for the grid validation
                 selectedHallRows = hall.layout_rows;
                 selectedHallCols = hall.layout_cols;
             };
@@ -293,39 +405,30 @@ function applyNewGridDimensions() {
     const newRows = parseInt(document.getElementById('editGridRows').value);
     const newCols = parseInt(document.getElementById('editGridCols').value);
     
-    if (newRows < 1 || newCols < 1 || newCap < 1) {
-        alert("Values must be greater than 0.");
-        return;
-    }
-
-    if ((newRows * newCols) > newCap) {
-        alert(`Validation Error: Grid size (${newRows * newCols} seats) cannot be greater than the Hall Capacity (${newCap}).`);
-        return;
-    }
+    if (newRows < 1 || newCols < 1 || newCap < 1) return alert("Values must be greater than 0.");
+    if ((newRows * newCols) > newCap) return alert(`Grid size (${newRows * newCols}) cannot exceed Hall Capacity (${newCap}).`);
     
     selectedHallCapacity = newCap;
     selectedHallRows = newRows;
     selectedHallCols = newCols;
     
-    // 1. Keep students who are still within the new grid bounds
     let validAllocations = [];
     finalSeatAllocation.forEach(alloc => {
-        if (alloc.grid_row <= newRows && alloc.grid_col <= newCols) {
-            validAllocations.push(alloc);
-        }
+        if (!alloc.is_blocked && alloc.grid_row <= newRows && alloc.grid_col <= newCols) validAllocations.push(alloc);
     });
 
-    // 2. Re-initialize the state. This maps valid students, and automatically fills any remaining unassigned students into new blank seats.
-    initializeSeatState(newRows, newCols, allStudents, validAllocations);
+    // Pass globalOtherAllocations to maintain blocked seats when resizing
+    initializeSeatState(newRows, newCols, allStudents, validAllocations, globalOtherAllocations);
     renderGridFromState();
 }
 
-function initializeSeatState(rows, cols, students, existingAllocations) {
+function initializeSeatState(rows, cols, students, existingAllocations, otherAllocations) {
     finalSeatAllocation = []; 
     unassignedStudents = [];
     
     let isEditing = existingAllocations && existingAllocations.length > 0;
     let allocMap = {};
+    let blockedMap = {}; // NEW
     
     if (isEditing) {
         existingAllocations.forEach(a => { allocMap[`${a.grid_row}_${a.grid_col}`] = a; });
@@ -335,36 +438,44 @@ function initializeSeatState(rows, cols, students, existingAllocations) {
         });
     }
     
+    // Map blocked seats
+    if (otherAllocations) {
+        otherAllocations.forEach(a => { blockedMap[`${a.grid_row}_${a.grid_col}`] = true; });
+    }
+    
     let seatNum = 1;
     let autoStudentIndex = 0;
 
     for (let r = 1; r <= rows; r++) {
         for (let c = 1; c <= cols; c++) {
-            let assignedStudent = null;
-            if (isEditing) {
-                let existing = allocMap[`${r}_${c}`];
-                if (existing) {
-                    let st = students.find(s => s.matric_id === existing.matric_id);
-                    assignedStudent = st ? st : { matric_id: existing.matric_id, name: existing.name || "Unknown" };
-                } else if (unassignedStudents.length > 0) {
-                    // SMART FEATURE: If there are empty seats and unassigned students, auto-fill them!
-                    assignedStudent = unassignedStudents.shift();
-                }
-            } else {
-                if (autoStudentIndex < students.length) {
-                    assignedStudent = students[autoStudentIndex];
-                    autoStudentIndex++;
-                }
-            }
+            let isBlocked = blockedMap[`${r}_${c}`] || false;
 
-            if (assignedStudent) {
-                finalSeatAllocation.push({
-                    seat_number: seatNum,
-                    grid_row: r,
-                    grid_col: c,
-                    matric_id: assignedStudent.matric_id,
-                    name: assignedStudent.name
-                });
+            if (isBlocked) {
+                // Mark as blocked, do not assign a student here
+                finalSeatAllocation.push({ seat_number: seatNum, grid_row: r, grid_col: c, is_blocked: true });
+            } else {
+                let assignedStudent = null;
+                if (isEditing) {
+                    let existing = allocMap[`${r}_${c}`];
+                    if (existing) {
+                        let st = students.find(s => s.matric_id === existing.matric_id);
+                        assignedStudent = st ? st : { matric_id: existing.matric_id, name: existing.name || "Unknown" };
+                    } else if (unassignedStudents.length > 0) {
+                        assignedStudent = unassignedStudents.shift();
+                    }
+                } else {
+                    if (autoStudentIndex < students.length) {
+                        assignedStudent = students[autoStudentIndex];
+                        autoStudentIndex++;
+                    }
+                }
+
+                if (assignedStudent) {
+                    finalSeatAllocation.push({
+                        seat_number: seatNum, grid_row: r, grid_col: c, 
+                        matric_id: assignedStudent.matric_id, name: assignedStudent.name, is_blocked: false
+                    });
+                }
             }
             seatNum++;
         }
@@ -381,16 +492,12 @@ function initializeSeatState(rows, cols, students, existingAllocations) {
 function renderGridFromState() {
     const rows = selectedHallRows;
     const cols = selectedHallCols;
-    
     const grid = document.getElementById('seatGrid');
+    
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     grid.innerHTML = '';
-    
     currentlySelectedSeatDiv = null;
     document.getElementById('sidebarActionButtons').classList.add('hidden');
-    document.getElementById('sideStudentName').innerText = '-';
-    document.getElementById('sideStudentMatric').innerText = '-';
-    document.getElementById('sideSeatNumber').innerText = 'Seat --';
     
     let seatNum = 1;
     for (let r = 1; r <= rows; r++) {
@@ -398,39 +505,49 @@ function renderGridFromState() {
             let seat = document.createElement('div');
             let allocation = finalSeatAllocation.find(a => a.grid_row === r && a.grid_col === c);
             
-            if (allocation) {
-                seat.className = 'seat assigned';
-                seat.dataset.originalState = 'assigned';
-                seat.dataset.studentName = allocation.name;
-                seat.dataset.matricId = allocation.matric_id;
-                allocation.seat_number = seatNum; // Ensure logical numbering updates if grid shape changes
-            } else {
-                seat.className = 'seat available';
-                seat.dataset.originalState = 'available';
-            }
-            
             seat.innerText = seatNum;
             seat.dataset.seatNum = seatNum;
             seat.dataset.r = r;
             seat.dataset.c = c;
             
-            seat.onclick = function() {
-                document.querySelectorAll('.seat').forEach(s => {
-                    if(s.classList.contains('selected')) {
-                        s.classList.remove('selected');
-                        s.classList.add(s.dataset.originalState);
-                    }
-                });
-                this.className = 'seat selected';
-                currentlySelectedSeatDiv = this;
-                updateSidebarUI();
-            };
+            if (allocation && allocation.is_blocked) {
+                // NEW: Render blocked seat
+                seat.className = 'seat blocked';
+                seat.dataset.originalState = 'blocked';
+                seat.title = "Seat taken by another exam";
+                // Intentionally no onclick event so it cannot be selected
+            } else if (allocation) {
+                seat.className = 'seat assigned';
+                seat.dataset.originalState = 'assigned';
+                seat.dataset.studentName = allocation.name;
+                seat.dataset.matricId = allocation.matric_id;
+                allocation.seat_number = seatNum; 
+                
+                seat.onclick = handleSeatClick;
+            } else {
+                seat.className = 'seat available';
+                seat.dataset.originalState = 'available';
+                seat.onclick = handleSeatClick;
+            }
             
             grid.appendChild(seat);
             seatNum++;
         }
     }
     updateUnassignedWarning();
+}
+
+// Helper for seat clicking to keep renderGridFromState clean
+function handleSeatClick() {
+    document.querySelectorAll('.seat').forEach(s => {
+        if(s.classList.contains('selected')) {
+            s.classList.remove('selected');
+            s.classList.add(s.dataset.originalState);
+        }
+    });
+    this.className = 'seat selected';
+    currentlySelectedSeatDiv = this;
+    updateSidebarUI();
 }
 
 // --- UPDATE SIDEBAR ACTIONS TO PRESERVE NAMES ---
@@ -506,19 +623,15 @@ function formatTimeAMPM(time24) {
 
 function populateSummary() {
     document.getElementById('summaryCourse').innerText = selectedCourseCode;
-    
-    const rawDate = document.getElementById('examDate').value;
-    const dateObj = new Date(rawDate);
+    const dateObj = new Date(document.getElementById('examDate').value);
     document.getElementById('summaryDate').innerText = dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    
-    const startTimeFormatted = formatTimeAMPM(document.getElementById('examStartTime').value);
-    const endTimeFormatted = formatTimeAMPM(document.getElementById('examEndTime').value);
-    document.getElementById('summaryTime').innerText = startTimeFormatted + " - " + endTimeFormatted;
-    
+    document.getElementById('summaryTime').innerText = formatTimeAMPM(document.getElementById('examStartTime').value) + " - " + formatTimeAMPM(document.getElementById('examEndTime').value);
     document.getElementById('summaryHall').innerText = selectedHallName;
     document.getElementById('summaryStudents').innerText = selectedStudentCount + " Enrolled";
-    // Uses the dynamic selectedHallCapacity
-    document.getElementById('summarySeats').innerText = finalSeatAllocation.length + " / " + selectedHallCapacity + " Assigned";
+    
+    // NEW: Do not count blocked seats in the assigned total
+    const assignedCount = finalSeatAllocation.filter(a => !a.is_blocked).length;
+    document.getElementById('summarySeats').innerText = assignedCount + " / " + selectedHallCapacity + " Assigned";
 }
 
 // --- FINAL SUBMIT API ---
@@ -537,55 +650,25 @@ async function submitFinalSchedule() {
         hall_capacity: selectedHallCapacity,
         hall_rows: selectedHallRows,
         hall_cols: selectedHallCols,
-        allocations: finalSeatAllocation
+        // NEW: Filter out blocked seats so we don't accidentally claim them
+        allocations: finalSeatAllocation.filter(a => !a.is_blocked)
     };
 
     try {
         const response = await fetch('api-save-schedule.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify(payload)
         });
-        
-        const rawText = await response.text();
-        try {
-            const data = JSON.parse(rawText);
-            if (data.status === 'success') {
-                window.location.reload();
-            } else {
-                alert("Database Error: " + data.message);
-                btn.innerHTML = 'Confirm Schedule &check;';
-                btn.disabled = false;
-            }
-        } catch (e) {
-            alert("Server returned invalid data.");
-            btn.disabled = false;
-        }
+        const data = await response.json();
+        if (data.status === 'success') window.location.reload();
+        else alert("Error: " + data.message);
     } catch (err) {
         alert("Network fetch failed.");
-        btn.disabled = false;
     }
+    btn.innerHTML = 'Confirm Schedule &check;';
+    btn.disabled = false;
 }
-
-// --- SEARCH FUNCTIONALITY ---
-document.getElementById('globalSearch').addEventListener('input', function(e) {
-    const searchTerm = e.target.value.toLowerCase();
-    
-    // 1. Filter Courses Table
-    const tableRows = document.querySelectorAll('#coursesTab tbody tr');
-    tableRows.forEach(row => {
-        const rowText = row.innerText.toLowerCase();
-        row.style.display = rowText.includes(searchTerm) ? '' : 'none';
-    });
-    
-    // 2. Filter Exam Halls Grid
-    const hallCards = document.querySelectorAll('.hall-display-card');
-    hallCards.forEach(card => {
-        const cardText = card.innerText.toLowerCase();
-        card.style.display = cardText.includes(searchTerm) ? '' : 'none';
-    });
-});
 
 // --- NEW: Helper for Calendar Time Formatting ---
 function formatCalTime(dateObj) {
@@ -625,4 +708,15 @@ function switchTab(tabId, btnElement) {
     } else {
         toggles.style.display = 'none';
     }
+}
+
+// Strict Lock Implementation for Hall Editing
+function openHallEditor(hallId, isLocked, location, capacity, rows, cols) {
+    if (isLocked) {
+        alert("STRICT LOCK ACTIVE: You cannot edit this hall's physical grid layout because it is currently assigned to upcoming exams. You can still edit its basic info.");
+        return;
+    }
+    
+    // Hall is unlocked! Open the modal in layout edit mode with the hall's current data
+    openHallModal('edit_layout', hallId, location, capacity, rows, cols);
 }
