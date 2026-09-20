@@ -62,7 +62,8 @@ $role_permissions = [
         'view-camera.php',
         'exam-session-management.php',
         'view-exam-session.php',
-        'exam-scheduling-old.php'
+        'exam-scheduling-old.php',
+        'camera-status.php'
     ],
     
     'exam invigilator' => [

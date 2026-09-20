@@ -219,6 +219,55 @@ def register_face(data: FaceRegistration, background_tasks: BackgroundTasks):
     else:
         return {"status": "error", "message": "Temp folder missing"}
 
+class ReferenceRegistration(BaseModel):
+    user_id: int
+    image_path: str
+
+def process_reference_registration(user_id, image_path):
+    conn, cursor = None, None
+    try:
+        print(f"\n[DEBUG] === Generating Embedding for Reference Image (User {user_id}) ===", flush=True)
+        
+        # 1. Extract Vector
+        embedding = get_face_embedding(image_path)
+        
+        if embedding is None:
+            print("[DEBUG] FAILED: Could not detect a valid face in the reference image.", flush=True)
+            send_notification(user_id, "Registration failed: No face detected in the reference image. Please re-upload.", "Error")
+            return
+            
+        emb_array = np.array(embedding, dtype=np.float32)
+
+        # 2. Database Execution
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+
+        # Delete any old embeddings just in case this is an overwrite
+        cursor.execute("DELETE FROM facial_embedding WHERE user_id = ?", (user_id,))
+        
+        # Insert the single anchor reference
+        print("[DEBUG] Inserting reference embedding into MariaDB...", flush=True)
+        cursor.execute("INSERT INTO facial_embedding (user_id, face_embedding) VALUES (?, VEC_FromText(?))", (user_id, str(emb_array.tolist())))
+        conn.commit()
+
+        send_notification(user_id, "Reference image processed and saved successfully.", "Success")
+        print("[DEBUG] === Reference Processing Complete ===", flush=True)
+
+    except Exception as e:
+        print(f"[DEBUG] CRITICAL ERROR: {e}", flush=True)
+        if conn: conn.rollback()
+    finally:
+        if cursor: cursor.close()
+        if conn: conn.close()
+
+@app.post("/register-reference")
+def register_reference(data: ReferenceRegistration, background_tasks: BackgroundTasks):
+    if os.path.exists(data.image_path):
+        background_tasks.add_task(process_reference_registration, data.user_id, data.image_path)
+        return {"status": "success", "message": "Reference image queued for processing"}
+    else:
+        return {"status": "error", "message": "Reference image missing or path invalid"}
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=5000)

@@ -6,13 +6,13 @@
     mysqli_query($conn, "
         UPDATE student s
         SET has_face = CASE 
-            WHEN (SELECT COUNT(*) FROM facial_embedding fe WHERE fe.user_id = s.user_id) > 0 THEN 1 
+            WHEN (SELECT COUNT(*) FROM facial_embedding fe WHERE fe.user_id = s.user_id) > 9 THEN 1 
             ELSE 0 
         END
     ");
 
     // Join both tables to get complete student information
-    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.has_face, s.faculty, s.programme_code 
+    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.has_face, s.faculty, s.programme
               FROM users u 
               JOIN student s ON u.user_id = s.user_id
               WHERE u.role = 'student'"; // Optional: assuming you track role as 'Student'
@@ -61,7 +61,7 @@
                     <input type="text" id="searchInput" class="search-input" placeholder="Search by Name or Matric No...">
                 </div>
 
-                <a href="face-registration.php" class="btn-add-student">
+                <a href="add-student.php" class="btn-add-student">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     Add New Student
                 </a>
@@ -86,7 +86,7 @@
                                 <td class="student-name font-medium"><?= htmlspecialchars($student['name']) ?></td>
                                 <td class="student-matric"><?= strtoupper(htmlspecialchars($student['matric_id'])) ?></td>
                                 <td><?= htmlspecialchars($student['faculty']) ?></td>
-                                <td><?= htmlspecialchars($student['programme_code']) ?></td>
+                                <td><?= htmlspecialchars($student['programme']) ?></td>
                                 <td>
                                     <?php if($student['has_face']): ?>
                                         <span class="status-pill status-success">Registered</span>

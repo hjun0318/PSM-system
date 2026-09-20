@@ -139,48 +139,44 @@
                 });
             });
 
-            // Live Status Polling
+            // Live Status Polling (Optimized: 1 request instead of N requests)
             function checkCameraStatuses() {
-                const rows = document.querySelectorAll('.camera-row');
-                rows.forEach(row => {
-                    const camId = row.getAttribute('data-cam-id');
-                    const rtsp = row.getAttribute('data-rtsp');
-                    const statusCell = row.querySelector('.status-cell');
-                    const previewBtn = row.querySelector('.btn-preview');
-
-                    const formData = new URLSearchParams();
-                    formData.append('camera_id', camId);
-                    formData.append('rtsp', rtsp);
-
-                    fetch('api-check-camera.php', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: formData.toString()
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.status === 'active') {
-                            statusCell.innerHTML = '<span class="status-pill status-success">Active</span>';
-                            if (previewBtn) {
-                                previewBtn.disabled = false;
-                                previewBtn.style.opacity = '1';
-                                previewBtn.style.cursor = 'pointer';
+                fetch('api-check-camera.php')
+                .then(response => response.json())
+                .then(result => {
+                    if (result.status === 'success') {
+                        const cameraData = result.data;
+                        
+                        document.querySelectorAll('.camera-row').forEach(row => {
+                            const camId = row.getAttribute('data-cam-id');
+                            const statusCell = row.querySelector('.status-cell');
+                            const previewBtn = row.querySelector('.btn-preview');
+                            
+                            if (cameraData[camId]) {
+                                if (cameraData[camId] === 'active') {
+                                    statusCell.innerHTML = '<span class="status-pill status-success">Active</span>';
+                                    if (previewBtn) {
+                                        previewBtn.disabled = false;
+                                        previewBtn.style.opacity = '1';
+                                        previewBtn.style.cursor = 'pointer';
+                                    }
+                                } else {
+                                    statusCell.innerHTML = '<span class="status-pill status-warning">Offline</span>';
+                                    if (previewBtn) {
+                                        previewBtn.disabled = true;
+                                        previewBtn.style.opacity = '0.4';
+                                        previewBtn.style.cursor = 'not-allowed';
+                                    }
+                                }
                             }
-                        } else {
-                            statusCell.innerHTML = '<span class="status-pill status-warning">Offline</span>';
-                            if (previewBtn) {
-                                previewBtn.disabled = true;
-                                previewBtn.style.opacity = '0.4';
-                                previewBtn.style.cursor = 'not-allowed';
-                            }
-                        }
-                    })
-                    .catch(error => console.error('Error checking camera status:', error));
-                });
+                        });
+                    }
+                })
+                .catch(error => console.error('Error checking camera statuses:', error));
             }
 
             checkCameraStatuses();
-            setInterval(checkCameraStatuses, 5000);
+            setInterval(checkCameraStatuses, 3000);
         });
     </script>
 </body>
