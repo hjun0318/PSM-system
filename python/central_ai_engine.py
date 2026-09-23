@@ -132,7 +132,8 @@ def parse_stored_vector(raw):
 def reload_embeddings():
     global embeddings_matrix, embedding_names, embedding_matrics, embedding_user_ids
     try:
-        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        # FIX: Added autocommit=True to ensure fresh data
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db", autocommit=True)
         cursor = conn.cursor()
         cursor.execute("SELECT u.name, s.matric_id, u.user_id, fe.face_embedding FROM facial_embedding fe INNER JOIN users u ON fe.user_id = u.user_id INNER JOIN student s ON u.user_id = s.user_id")
         rows = cursor.fetchall()
@@ -179,7 +180,6 @@ class WirelessVideoStream:
         global_tracking_state[cam_id] = []
         
         print(f"[CAMERA {cam_id}] Attempting to open OpenCV stream: {self.src}", flush=True)
-        # We removed cv2.CAP_FFMPEG constraint here to let OpenCV decide the best backend
         self.stream = cv2.VideoCapture(self.src) 
         self.stream.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         
@@ -194,28 +194,38 @@ class WirelessVideoStream:
     def update(self):
         fail_count = 0
         while self.started:
-            ret, frame = self.stream.read()
-            if not ret or frame is None:
-                fail_count += 1
-                if fail_count > 30:
-                    self.stream.release()
-                    time.sleep(1)
-                    self.stream = cv2.VideoCapture(self.src, cv2.CAP_FFMPEG)
-                    self.stream.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                    fail_count = 0
-                time.sleep(0.05)
-                continue
-            fail_count = 0
-            h, w = frame.shape[:2]
-            if w > 1080:
-                scale = 1080.0 / w
-                frame = cv2.resize(frame, (1080, int(h * scale)), interpolation=cv2.INTER_AREA)
-            with frame_locks[self.cam_id]:
-                global_raw_frames[self.cam_id] = frame
+            try:
+                ret, frame = self.stream.read()
+                if not ret or frame is None:
+                    fail_count += 1
+                    if fail_count > 30:
+                        if self.stream:
+                            self.stream.release()
+                        time.sleep(1)
+                        self.stream = cv2.VideoCapture(self.src, cv2.CAP_FFMPEG)
+                        self.stream.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                        fail_count = 0
+                    time.sleep(0.05)
+                    continue
+                fail_count = 0
+                h, w = frame.shape[:2]
+                if w > 1080:
+                    scale = 1080.0 / w
+                    frame = cv2.resize(frame, (1080, int(h * scale)), interpolation=cv2.INTER_AREA)
+                with frame_locks[self.cam_id]:
+                    global_raw_frames[self.cam_id] = frame
+            except Exception as e:
+                print(f"[CAMERA {self.cam_id}] Read error: {e}", flush=True)
+                time.sleep(0.1)
+                
+        # FIX: Safely release the stream inside its own thread to prevent Segfault 139
+        if self.stream:
+            self.stream.release()
+            print(f"[CAMERA {self.cam_id}] Stream safely closed.", flush=True)
 
     def stop(self):
+        # FIX: Simply set the flag to false. Do not forcefully call release() here.
         self.started = False
-        self.stream.release()
 
 # ==========================================
 # 4. THREAD: CENTRAL CAMERA MANAGER
@@ -224,13 +234,12 @@ def camera_manager_thread():
     """Polls the DB to see which halls have active exams and turns cameras on/off dynamically"""
     while True:
         try:
-            conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+            # FIX: Added autocommit=True to ensure fresh data
+            conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db", autocommit=True)
             cursor = conn.cursor(dictionary=True)
 
             cursor.execute("UPDATE exam_session SET status = 'Active' WHERE LOWER(status) = 'starting'")
-            conn.commit()
             
-            # Find all cameras belonging to halls that currently have an active/starting session
             cursor.execute("""
                 SELECT DISTINCT c.camera_id, c.rtsp, c.exam_hall_id 
                 FROM camera c 
@@ -265,7 +274,7 @@ def camera_manager_thread():
         except Exception as e:
             print(f"Camera Manager Error: {e}", flush=True)
             
-        time.sleep(3) # Check for changes every 3 seconds
+        time.sleep(3) 
 
 # ==========================================
 # 5. THREAD: CENTRAL RECOGNITION WORKER
@@ -277,7 +286,8 @@ def background_recognition_worker():
     def connect_db():
         nonlocal conn, cursor
         try:
-            conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+            # FIX: Added autocommit=True
+            conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db", autocommit=True)
             cursor = conn.cursor()
             cursor.execute("SET time_zone = '+08:00'") 
         except mariadb.Error as e: 
@@ -298,7 +308,6 @@ def background_recognition_worker():
                         del identity_cache[track_id]
                 continue
 
-            # Defaults in case of crash
             display_name = "Unknown"
             matric_id = None
             is_unregistered = False
@@ -320,14 +329,19 @@ def background_recognition_worker():
 
                     if matric_id and active_sessions:
                         for s_id in active_sessions:
-                            cursor.execute("SELECT status, seat_no FROM attendance_record WHERE session_id = ? AND matric_id = ?", (s_id, matric_id))
+                            # FIX: Correctly JOIN exam_seat to fetch the seat_number. The old 'seat_no' in attendance_record doesn't exist anymore.
+                            cursor.execute("""
+                                SELECT ar.status, esat.seat_number 
+                                FROM attendance_record ar
+                                LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
+                                WHERE ar.session_id = ? AND ar.matric_id = ?
+                            """, (s_id, matric_id))
                             att = cursor.fetchone()
                             if att:
                                 registered_session_id = s_id
                                 seat_number = att[1] if att[1] else "Unassigned"
                                 if att[0].lower() != 'attend':
                                     cursor.execute("UPDATE attendance_record SET status = 'Attend', timestamp = NOW() WHERE session_id = ? AND matric_id = ?", (s_id, matric_id))
-                                    conn.commit()
                                 break
                     
                     if matric_id and registered_session_id is None:
@@ -371,15 +385,11 @@ def background_recognition_worker():
                                     cursor.execute("INSERT INTO recognition_event (session_id, event_type, matric_id, name, seat, distance) VALUES (?, 'success', ?, ?, ?, ?)", 
                                                    (s_id, matric_id, name, seat_number, float(distance)))
                                     marked_students.add(key)
-                    if conn: conn.commit()
 
             except Exception as inner_e:
                 print(f"[WORKER ERROR] Recognition/DB failed: {inner_e}", flush=True)
 
             finally:
-                # ---------------------------------------------------------
-                # ALWAYS EXECUTE: Unblock the UI from "Analyzing..."
-                # ---------------------------------------------------------
                 with cache_lock:
                     identity_cache[track_id] = {
                         "status": "done", 
@@ -475,35 +485,40 @@ def ai_harvester_loop():
 def generate_stream(cam_id):
     encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 65]
     
-    # Create a placeholder "loading" image
     placeholder = np.zeros((480, 640, 3), dtype=np.uint8)
     cv2.putText(placeholder, "WAITING FOR VIDEO FEED...", (80, 240), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
     ret, placeholder_buffer = cv2.imencode('.jpg', placeholder, encode_param)
     placeholder_bytes = placeholder_buffer.tobytes()
 
-    while True:
-        frame = None
-        if cam_id in frame_locks:
-            with frame_locks[cam_id]:
-                frame = global_raw_frames.get(cam_id)
-            
-        if frame is None:
-            # Send the placeholder image instead of hanging forever
-            yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + placeholder_bytes + b'\r\n')
-            time.sleep(0.5)
-            continue
-            
-        display_frame = frame.copy()
-        with state_lock: boxes_to_draw = global_tracking_state.get(cam_id, [])
-            
-        for bbox, color, label in boxes_to_draw:
-            x1, y1, x2, y2 = [int(v) for v in bbox]
-            cv2.rectangle(display_frame, (x1, y1), (x2, y2), color, 2)
-            cv2.putText(display_frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+    try:
+        while True:
+            frame = None
+            if cam_id in frame_locks:
+                with frame_locks[cam_id]:
+                    frame = global_raw_frames.get(cam_id)
+                
+            if frame is None:
+                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + placeholder_bytes + b'\r\n')
+                time.sleep(0.5)
+                continue
+                
+            display_frame = frame.copy()
+            with state_lock: boxes_to_draw = global_tracking_state.get(cam_id, [])
+                
+            for bbox, color, label in boxes_to_draw:
+                x1, y1, x2, y2 = [int(v) for v in bbox]
+                cv2.rectangle(display_frame, (x1, y1), (x2, y2), color, 2)
+                cv2.putText(display_frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
-        ret, buffer = cv2.imencode('.jpg', display_frame, encode_param)
-        yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
-        time.sleep(0.04)
+            ret, buffer = cv2.imencode('.jpg', display_frame, encode_param)
+            yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
+            time.sleep(0.04)
+            
+    except GeneratorExit:
+        # Kills the Python thread instantly when PHP disconnects
+        print(f"[STREAM] Client viewer disconnected from camera {cam_id}.", flush=True)
+    except Exception as e:
+        print(f"[STREAM] Connection closed with error: {e}", flush=True)
 
 @flask_app.route('/video_feed/<int:cam_id>')
 def video_feed(cam_id):

@@ -8,16 +8,24 @@
     }
     $session_id = intval($_GET['id']);
 
-    // 1. Fetch Exam Details, Automation Settings & Hall Layout
+    // Fetch active semester context
+    $sem_query = "SELECT * FROM semester ORDER BY academic_year DESC, semester_no DESC LIMIT 1";
+    $sem_result = mysqli_query($conn, $sem_query);
+    $active_sem = mysqli_fetch_assoc($sem_result);
+    $active_sem_id = $active_sem ? $active_sem['semester_id'] : 0;
+    $academic_context_str = $active_sem ? $active_sem['academic_year'] . " Sem " . $active_sem['semester_no'] : "No Active Semester";
+
+    // 1. Fetch Exam Details, Automation Settings & Hall Layout (Including Sections)
     $exam_query = "
-        SELECT es.*, c.course_name, eh.location, eh.layout_rows, eh.layout_cols
+        SELECT es.*, c.course_name, eh.location, eh.layout_rows, eh.layout_cols,
+        (SELECT GROUP_CONCAT(DISTINCT cs.section_code ORDER BY cs.section_code ASC SEPARATOR ', ') FROM course_section cs WHERE cs.course_code = es.course_code AND cs.semester_id = ?) as sections
         FROM exam_session es
         JOIN course c ON es.course_code = c.course_code
         LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
         WHERE es.session_id = ?
     ";
     $stmt = mysqli_prepare($conn, $exam_query);
-    mysqli_stmt_bind_param($stmt, "i", $session_id);
+    mysqli_stmt_bind_param($stmt, "ii", $active_sem_id, $session_id);
     mysqli_stmt_execute($stmt);
     $exam_result = mysqli_stmt_get_result($stmt);
     $exam = mysqli_fetch_assoc($exam_result);
@@ -25,6 +33,19 @@
     if (!$exam) {
         die("Exam session not found.");
     }
+
+    // --- FETCH ASSIGNED INVIGILATORS ---
+    $inv_query = "SELECT u.name, si.role FROM session_invigilator si JOIN invigilator i ON si.invigilator_id = i.invigilator_id JOIN users u ON i.user_id = u.user_id WHERE si.session_id = ?";
+    $inv_stmt = mysqli_prepare($conn, $inv_query);
+    mysqli_stmt_bind_param($inv_stmt, "i", $session_id);
+    mysqli_stmt_execute($inv_stmt);
+    $inv_res = mysqli_stmt_get_result($inv_stmt);
+    $invigilators = [];
+    while($row = mysqli_fetch_assoc($inv_res)){
+        $invigilators[] = $row['name'] . ' (' . $row['role'] . ')';
+    }
+    $invigilator_str = count($invigilators) > 0 ? implode(' • ', $invigilators) : 'No Invigilators Assigned';
+    mysqli_stmt_close($inv_stmt);
 
     // --- AUTO-HEAL MISSING RECORDS ---
     $heal_query = "
@@ -60,19 +81,39 @@
         mysqli_stmt_close($cam_stmt);
     }
 
-    // 3. Fetch Students Registered + Grid Positions
-    $student_query = "
-        SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id,
-               esat.grid_row, esat.grid_col, esat.seat_number
-        FROM attendance_record ar
-        JOIN student s ON ar.matric_id = s.matric_id
-        JOIN users u ON s.user_id = u.user_id
-        LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
-        WHERE ar.session_id = ?
-        ORDER BY u.name ASC
-    ";
-    $student_stmt = mysqli_prepare($conn, $student_query);
-    mysqli_stmt_bind_param($student_stmt, "i", $session_id);
+    // 3. Fetch Students Registered + Grid Positions + Sections (Safe column check)
+    $column_check = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
+    $has_section_col = mysqli_num_rows($column_check) > 0;
+
+    if ($has_section_col) {
+        $student_query = "
+            SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id,
+                   esat.grid_row, esat.grid_col, esat.seat_number, cs.section_code
+            FROM attendance_record ar
+            JOIN student s ON ar.matric_id = s.matric_id
+            JOIN users u ON s.user_id = u.user_id
+            LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
+            LEFT JOIN registered_course rc ON ar.matric_id = rc.matric_id AND rc.course_code = ?
+            LEFT JOIN course_section cs ON rc.section_id = cs.section_id
+            WHERE ar.session_id = ?
+            ORDER BY cs.section_code ASC, u.name ASC
+        ";
+        $student_stmt = mysqli_prepare($conn, $student_query);
+        mysqli_stmt_bind_param($student_stmt, "si", $exam['course_code'], $session_id);
+    } else {
+         $student_query = "
+            SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id,
+                   esat.grid_row, esat.grid_col, esat.seat_number, NULL as section_code
+            FROM attendance_record ar
+            JOIN student s ON ar.matric_id = s.matric_id
+            JOIN users u ON s.user_id = u.user_id
+            LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
+            WHERE ar.session_id = ?
+            ORDER BY u.name ASC
+        ";
+        $student_stmt = mysqli_prepare($conn, $student_query);
+        mysqli_stmt_bind_param($student_stmt, "i", $session_id);
+    }
     mysqli_stmt_execute($student_stmt);
     $student_result = mysqli_stmt_get_result($student_stmt);
     
@@ -218,7 +259,12 @@
                     Back
                 </a>
                 <div>
-                    <h1 class="exam-title"><?= htmlspecialchars($exam['course_code']) ?> <?= htmlspecialchars($exam['course_name']) ?></h1>
+                    <h1 class="exam-title">
+                        <?= htmlspecialchars($exam['course_code']) ?> <?= htmlspecialchars($exam['course_name']) ?>
+                        <span style="font-size: 1.1rem; color: #2563eb; font-weight: 600; margin-left: 0.5rem; text-transform: uppercase;">
+                            (<?= htmlspecialchars($academic_context_str) ?> | Sec <?= htmlspecialchars($exam['sections'] ?: 'None') ?>)
+                        </span>
+                    </h1>
                     <div class="exam-meta">
                         <div class="meta-item">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -231,6 +277,10 @@
                         <div class="meta-item">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                             <?= htmlspecialchars($exam['location'] ?? 'Unassigned') ?>
+                        </div>
+                        <div class="meta-item" title="Assigned Invigilators">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            <?= htmlspecialchars($invigilator_str) ?>
                         </div>
                     </div>
                 </div>
@@ -398,7 +448,7 @@
                 </div>
             </div>
             
-            <!-- Recognition Event Log (12.png) -->
+            <!-- Recognition Event Log -->
             <div id="recognitionEventSection" style="margin-bottom: 2rem;">
                 <h3 class="section-title">Recognition Event</h3>
                 <div class="log-box" id="recognitionLogBox" style="background: #f8fafc; border: 1px solid #e2e8f0; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding: 1.25rem;">
@@ -407,7 +457,7 @@
                 </div>
             </div>
 
-            <!-- 5. Security Alerts / Attention Panel (13.png) -->
+            <!-- 5. Security Alerts / Attention Panel -->
             <div id="attentionSection" style="display: none;">
                 <h3 class="section-title" style="color: #dc2626;">Attention</h3>
                 <div id="attentionContainer">
@@ -448,8 +498,11 @@
                                         'type' => 'current',
                                         'name' => $st['name'],
                                         'matric' => $st['matric_id'],
+                                        'uid_token' => base64_encode($st['user_id']),
+                                        'uid' => $st['user_id'],
                                         'seat' => $st['seat_number'],
-                                        'course' => $exam['course_code']
+                                        'course' => $exam['course_code'],
+                                        'section' => $st['section_code'] ?? 'N/A'
                                     ]), ENT_QUOTES, 'UTF-8');
                                     ?>
                                     <div class="seat <?= $seat_class ?>" onclick="showStudentInfo(this, <?= $json_data ?>)"><?= $seatNum ?></div>
@@ -492,6 +545,9 @@
                         
                         <p style="color: #6b7280; font-size: 0.85rem; font-weight: 600; margin-top: 1rem; text-transform: uppercase;">Matric Number:</p>
                         <p id="infoStudentMatric" style="color: #111827; font-weight: 500;">-</p>
+                        
+                        <p style="color: #6b7280; font-size: 0.85rem; font-weight: 600; margin-top: 1rem; text-transform: uppercase;">Section:</p>
+                        <p id="infoStudentSection" style="color: #111827; font-weight: 500;">-</p>
                     </div>
 
                     <p style="color: #6b7280; font-size: 0.85rem; font-weight: 600; margin-top: 1rem; text-transform: uppercase;">Course Assigned:</p>
@@ -508,6 +564,7 @@
                         <th>Capture Image</th>
                         <th>Name</th>
                         <th>Matric No</th>
+                        <?php if($has_section_col): ?><th>Section</th><?php endif; ?>
                         <th>Time Entry</th>
                         <th>Status</th>
                         <th></th> <!-- Manual Tick Column -->
@@ -521,9 +578,8 @@
                                 <td>
                                     <!-- Reference Image -->
                                     <div class="student-img-placeholder" style="overflow: hidden; padding: 0;">
-                                        <!-- Replace 'img/profiles/' with the actual path to your student photos -->
-                                        <img src="img/profiles/<?= htmlspecialchars($student['matric_id']) ?>.jpg" 
-                                             onerror='this.onerror=null; this.innerHTML="<svg fill=\"none\" stroke=\"#9ca3af\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z\"></path></svg>";' 
+                                        <img src="serve-image.php?t=<?= base64_encode($student['user_id']) ?>&file=reference/<?= $student['user_id'] ?>_reference.jpg" 
+                                             onerror='this.onerror=null; this.parentElement.innerHTML="<svg fill=\"none\" stroke=\"#9ca3af\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z\"></path></svg>";' 
                                              style="width: 100%; height: 100%; object-fit: cover;" alt="Reference">
                                     </div>
                                 </td>
@@ -531,7 +587,6 @@
                                     <!-- Captured Image -->
                                     <div class="student-img-placeholder" style="overflow: hidden; padding: 0; <?= $is_present ? 'border-color: #2563eb;' : '' ?>">
                                         <?php if ($is_present): ?>
-                                            <!-- Loads the live capture using your existing proxy -->
                                             <img src="serve-exam-image.php?sid=<?= $session_id ?>&file=<?= $student['user_id'] ?>.jpg&t=<?= time() ?>" 
                                                  style="width: 100%; height: 100%; object-fit: cover;" alt="Captured">
                                         <?php else: ?>
@@ -541,6 +596,11 @@
                                 </td>
                                 <td style="font-weight: 500;"><?= htmlspecialchars($student['name']) ?></td>
                                 <td><?= htmlspecialchars($student['matric_id']) ?></td>
+                                
+                                <?php if($has_section_col): ?>
+                                    <td><?= !empty($student['section_code']) ? 'Sec ' . htmlspecialchars($student['section_code']) : 'N/A' ?></td>
+                                <?php endif; ?>
+
                                 <td class="time-cell"><?= $student['timestamp'] ? date("g:i a.", strtotime($student['timestamp'])) : "N/A" ?></td>
                                 <td class="status-cell"><?= $is_present ? 'Attend' : 'Absent' ?></td>
                                 <td>
@@ -555,7 +615,7 @@
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <tr><td colspan="7" style="text-align: center; padding: 2rem; color: #6b7280;">No students registered for this course.</td></tr>
+                        <tr><td colspan="<?= $has_section_col ? '8' : '7' ?>" style="text-align: center; padding: 2rem; color: #6b7280;">No students registered for this course.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -582,9 +642,13 @@
                         document.getElementById('infoStudentName').innerText = seatData.name;
                         document.getElementById('infoStudentMatric').innerText = seatData.matric;
                         document.getElementById('infoStudentCourse').innerText = seatData.course;
+                        document.getElementById('infoStudentSection').innerText = seatData.section !== 'N/A' ? 'Sec ' + seatData.section : 'N/A';
                         
                         profileContainer.style.display = 'block';
-                        photoEl.src = `img/profiles/${seatData.matric}.jpg`;
+                        
+                        // --- DYNAMIC URL BUILDING ---
+                        photoEl.src = `serve-image.php?t=${seatData.uid_token}&file=reference/${seatData.uid}_reference.jpg`;
+                        
                         photoEl.style.display = 'block';
                         placeholder.style.display = 'none';
                         
@@ -677,13 +741,11 @@
                     attachCheckboxes();
 
                     // --- 3. GLOBAL STATUS SYNC (Fix for Problem 2) ---
-                    // This runs constantly to detect if the session was started or stopped remotely
                     setInterval(() => {
                         fetch('api-exam-status-sync.php')
                         .then(res => res.json())
                         .then(statuses => {
                             const liveStatus = statuses[SESSION_ID];
-                            // If the database status changed from what the page loaded with, reload immediately!
                             if (liveStatus && liveStatus !== currentStatus) {
                                 window.location.reload();
                             }
@@ -709,10 +771,7 @@
                                     
                                     let html = '';
                                     data.alerts.forEach(alert => {
-                                        // Multiply by 1000 to convert PHP seconds to JS milliseconds
                                         const timeDisplay = new Date(parseInt(alert.time) * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'}).toLowerCase().replace(' ', '');
-                                        
-                                        // Fixed Image Path: Added encodeURIComponent to handle spaces/special characters in filenames safely
                                         const imgSrc = `serve-exam-image.php?sid=${SESSION_ID}&file=${encodeURIComponent(alert.file)}&t=${alert.time}`;
                                         
                                         html += `
@@ -720,7 +779,6 @@
                                                 <div class="attention-row">
                                                     <div style="display: flex; gap: 1rem; align-items: center;">
                                                         <div class="student-img-placeholder" style="width: 80px; height: 80px; background: #fff; border-color: #fca5a5; overflow: hidden;">
-                                                            <!-- Simplified image tag to prevent aggressive onerror hiding -->
                                                             <img src="${imgSrc}" style="width: 100%; height: 100%; object-fit: cover;" alt="Alert Image">
                                                         </div>
                                                         <div>
@@ -751,7 +809,6 @@
 
                     // --- 6. Recognition Event Logger ---
                     function fetchRecognitionLogs() {
-                        // This assumes we will create 'api-recognition-events.php' later
                         fetch(`api-recognition-events.php?id=${SESSION_ID}`)
                         .then(res => res.json())
                         .then(data => {
@@ -780,7 +837,6 @@
                                     }
                                 });
                                 
-                                // Only update DOM if there are new logs to prevent screen flashing
                                 if(logBox.dataset.lastLog !== data.latest_hash) {
                                     logBox.innerHTML = newLogsHTML;
                                     logBox.dataset.lastLog = data.latest_hash;
@@ -790,7 +846,6 @@
                         .catch(err => console.error("Event Log Error:", err));
                     }
 
-                    // Poll for new logs every 2 seconds if the session is active
                     if (currentStatus === 'active' || 'ended') {
                         setInterval(fetchRecognitionLogs, 2000);
                     }
@@ -805,33 +860,35 @@
 
                     // --- 5. LIVE DATA SYNC (Table & Alerts) ---
                     
-                    // Call immediately on page load regardless of status to ensure alerts persist after the exam ends
+                    // Fetch immediately on load
                     fetchAlerts();
 
-                    // Only poll for continuous updates if the session is currently active
+                    // FIX: Poll for new security alerts every 3 seconds
+                    setInterval(fetchAlerts, 3000);
+
+                    // Sync the Attendance Table and Live Grid every 5 seconds
                     setInterval(() => {
-                            fetch(window.location.href)
-                            .then(res => res.text())
-                            .then(html => {
-                                const parser = new DOMParser();
-                                const doc = parser.parseFromString(html, 'text/html');
-                                
-                                // Sync Table and Stats
-                                document.getElementById('studentTableBody').innerHTML = doc.getElementById('studentTableBody').innerHTML;
-                                document.getElementById('statVerified').textContent = doc.getElementById('statVerified').textContent;
-                                document.getElementById('statNotDetected').textContent = doc.getElementById('statNotDetected').textContent;
-                                
-                                // Sync Live Grid Container
-                                const newGrid = doc.getElementById('liveSeatMapContainer');
-                                if (newGrid) {
-                                    document.getElementById('liveSeatMapContainer').innerHTML = newGrid.innerHTML;
-                                    // Reset selected state visually since the DOM swapped
-                                    selectedSeatEl = null; 
-                                }
-                                
-                                attachCheckboxes();
-                            });
-                        }, 5000);
+                        fetch(window.location.href)
+                        .then(res => res.text())
+                        .then(html => {
+                            const parser = new DOMParser();
+                            const doc = parser.parseFromString(html, 'text/html');
+                            
+                            // Sync Table and Stats
+                            document.getElementById('studentTableBody').innerHTML = doc.getElementById('studentTableBody').innerHTML;
+                            document.getElementById('statVerified').textContent = doc.getElementById('statVerified').textContent;
+                            document.getElementById('statNotDetected').textContent = doc.getElementById('statNotDetected').textContent;
+                            
+                            // Sync Live Grid Container
+                            const newGrid = doc.getElementById('liveSeatMapContainer');
+                            if (newGrid) {
+                                document.getElementById('liveSeatMapContainer').innerHTML = newGrid.innerHTML;
+                                selectedSeatEl = null; 
+                            }
+                            
+                            attachCheckboxes();
+                        });
+                    }, 5000);
                 });
             </script>
         </main>

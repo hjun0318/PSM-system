@@ -1,5 +1,6 @@
 // --- 2. HALL MANAGEMENT ---
 function openHallModal(mode, hallId = null, location = '', capacity = '', rows = '', cols = '') {
+    // Populate the inputs
     document.getElementById('hallIdInput').value = hallId || '';
     document.getElementById('hallLocation').value = location;
     document.getElementById('hallCapacity').value = capacity;
@@ -7,10 +8,12 @@ function openHallModal(mode, hallId = null, location = '', capacity = '', rows =
     document.getElementById('hallCols').value = cols;
     document.getElementById('hallModeInput').value = mode;
     
+    // Get the sections
     const infoSec = document.getElementById('hallInfoSection');
     const layoutSec = document.getElementById('hallLayoutSection');
     const title = document.getElementById('hallModalTitle');
 
+    // Toggle visibility based on mode
     if (mode === 'add') {
         title.innerText = 'Add New Exam Hall';
         infoSec.style.display = 'block';
@@ -25,8 +28,9 @@ function openHallModal(mode, hallId = null, location = '', capacity = '', rows =
         layoutSec.style.display = 'block';
     }
     
+    // Unhide the modal and render the grid
     document.getElementById('hallModal').classList.remove('hidden');
-    generateGridPreview(); // Render the preview immediately on open
+    generateGridPreview(); 
 }
 
 function closeHallModal() {
@@ -48,6 +52,8 @@ function generateGridPreview() {
     const capacity = parseInt(document.getElementById('hallCapacity').value) || 0;
     const previewContainer = document.getElementById('miniGridPreview');
     
+    if (!previewContainer) return; // Failsafe
+    
     if (rows < 1 || cols < 1) {
         previewContainer.innerHTML = '<span style="color:#9ca3af; font-size:0.85rem;">Enter rows and columns to see preview</span>';
         return;
@@ -66,7 +72,7 @@ function generateGridPreview() {
         for (let c = 1; c <= cols; c++) {
             let seat = document.createElement('div');
             seat.className = 'seat available';
-            seat.style.width = '30px'; // Scaled down for modal preview
+            seat.style.width = '30px'; 
             seat.style.height = '30px';
             seat.style.fontSize = '0.7rem';
             seat.style.cursor = 'default';
@@ -130,10 +136,12 @@ let allStudents = [];
 let unassignedStudents = [];
 let currentlySelectedSeatDiv = null;
 let currentSessionId = null;
-
 let globalOtherAllocations = [];
 
-async function openScheduleModal(courseCode, courseName, studentCount, sessionId, examDate, startTime, endTime, hallId) {
+// NEW: Tracking array for Invigilators
+let assignedInvigilators = [];
+
+async function openScheduleModal(courseCode, courseName, studentCount, sessionId, examDate, startTime, endTime, hallId, academicContext, invigilatorsJSON) {
     selectedCourseCode = courseCode;
     selectedCourseName = courseName;
     selectedStudentCount = studentCount;
@@ -142,26 +150,26 @@ async function openScheduleModal(courseCode, courseName, studentCount, sessionId
     document.getElementById('modalCourseCode').innerText = courseCode;
     document.getElementById('modalCourseName').innerText = courseName;
     document.getElementById('modalStudentCount').innerText = studentCount;
+    document.getElementById('modalAcademicContext').innerText = academicContext;
     
     document.getElementById('scheduleModal').classList.remove('hidden');
     
+    // Parse existing invigilators from the DB if they exist
+    assignedInvigilators = JSON.parse(invigilatorsJSON || '[]');
+    renderInvigilators();
+    
     if (sessionId) {
-        // EDIT MODE: Pre-fill data
         document.getElementById('examDate').value = examDate;
         document.getElementById('examStartTime').value = startTime;
         document.getElementById('examEndTime').value = endTime;
         
-        await fetchAvailableHalls(); // Fetch halls based on pre-filled time
+        await fetchAvailableHalls(); 
         
-        // Auto-select the previously saved hall
         const cards = document.querySelectorAll('.hall-card');
         cards.forEach(c => {
-            if (c.dataset.hallId == hallId && !c.classList.contains('disabled')) {
-                c.click();
-            }
+            if (c.dataset.hallId == hallId && !c.classList.contains('disabled')) c.click();
         });
     } else {
-        // CREATE MODE: Reset state
         selectedHallId = null;
         document.getElementById('examDate').value = '';
         document.getElementById('examStartTime').value = '';
@@ -177,16 +185,154 @@ function closeScheduleModal() {
     document.getElementById('scheduleModal').classList.add('hidden');
 }
 
-// 3. Next/Prev Step Logic
+// --- NEW: Invigilator UI Handlers ---
+async function fetchAvailableInvigilators() {
+    const date = document.getElementById('examDate').value;
+    const start = document.getElementById('examStartTime').value;
+    const end = document.getElementById('examEndTime').value;
+    const selectEl = document.getElementById('invigilatorSelect');
+    
+    if (!date || !start || !end || !selectedHallId) {
+        selectEl.innerHTML = '<option value="">-- Select Hall First --</option>';
+        return;
+    }
+
+    selectEl.innerHTML = '<option value="">Loading...</option>';
+
+    try {
+        const response = await fetch('api-get-invigilators.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                date: date,
+                start_time: start,
+                end_time: end,
+                hall_id: selectedHallId,
+                session_id: currentSessionId // Crucial for Edit mode
+            })
+        });
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            availableInvigilators = data.invigilators;
+            
+            // FIX: Remove any currently assigned invigilators that are no longer valid for this new hall
+            assignedInvigilators = assignedInvigilators.filter(assigned => {
+                const isAvailable = availableInvigilators.some(inv => inv.invigilator_id === assigned.invigilator_id);
+                const isAlreadyInHall = (data.already_in_hall || []).some(inv => inv.invigilator_id === assigned.invigilator_id);
+                return isAvailable || isAlreadyInHall;
+            });
+            
+            // AUTO-ASSIGN LOGIC: Add existing staff for shared halls
+            if (data.already_in_hall && data.already_in_hall.length > 0) {
+                data.already_in_hall.forEach(in_hall => {
+                    if (!assignedInvigilators.find(i => i.invigilator_id === in_hall.invigilator_id)) {
+                        assignedInvigilators.push({
+                            invigilator_id: in_hall.invigilator_id,
+                            name: in_hall.name,
+                            role: in_hall.role
+                        });
+                    }
+                });
+            }
+            
+            renderInvigilators(); 
+            populateInvigilatorDropdown();
+        } else {
+            selectEl.innerHTML = `<option value="">Error loading</option>`;
+        }
+    } catch (err) {
+        selectEl.innerHTML = `<option value="">Fetch failed</option>`;
+    }
+}
+
+function populateInvigilatorDropdown() {
+    const selectEl = document.getElementById('invigilatorSelect');
+    selectEl.innerHTML = '<option value="">-- Select Invigilator --</option>';
+    
+    const assignedIds = assignedInvigilators.map(i => i.invigilator_id);
+    
+    availableInvigilators.forEach(inv => {
+        if (!assignedIds.includes(inv.invigilator_id)) {
+            selectEl.innerHTML += `<option value="${inv.invigilator_id}">${inv.name} (${inv.invigilator_id})</option>`;
+        }
+    });
+}
+
+function addInvigilatorFromUI() {
+    const selectEl = document.getElementById('invigilatorSelect');
+    const roleEl = document.getElementById('invigilatorRole');
+    const invId = selectEl.value;
+    const role = roleEl.value;
+    
+    if (!invId) return alert("Please select an invigilator from the dropdown.");
+    
+    const invObj = availableInvigilators.find(i => i.invigilator_id === invId);
+    if (invObj) {
+        assignedInvigilators.push({
+            invigilator_id: invObj.invigilator_id,
+            name: invObj.name,
+            role: role
+        });
+        renderInvigilators();
+        populateInvigilatorDropdown(); // Remove them from dropdown
+    }
+}
+
+function editInvigilator(index) {
+    const current = assignedInvigilators[index];
+    const newRole = prompt(`Edit Role for ${current.name} (Chief / Assistant):`, current.role);
+    if (newRole && newRole.trim() !== "") {
+        assignedInvigilators[index].role = newRole.trim();
+        renderInvigilators();
+    }
+}
+
+function deleteInvigilator(index) {
+    if(confirm("Are you sure you want to remove this invigilator from the session?")) {
+        assignedInvigilators.splice(index, 1);
+        renderInvigilators();
+        populateInvigilatorDropdown(); // Put them back in dropdown
+    }
+}
+
+function renderInvigilators() {
+    const list = document.getElementById('invigilatorList');
+    list.innerHTML = '';
+    if(assignedInvigilators.length === 0) {
+        list.innerHTML = '<li class="section-item" style="color: #6b7280; justify-content: center; font-size: 0.9rem;">No invigilators assigned yet.</li>';
+        return;
+    }
+    assignedInvigilators.forEach((inv, index) => {
+        list.innerHTML += `
+            <li class="section-item">
+                <div style="display: flex; flex-direction: column; gap: 0.1rem;">
+                    <span style="font-weight: 600; color: #111827; font-size: 0.95rem;">${inv.name}</span>
+                    <span style="font-size: 0.8rem; color: #4b5563; text-transform: uppercase; font-weight: 500;">ID: ${inv.invigilator_id} • Role: ${inv.role}</span>
+                </div>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button type="button" class="btn-icon btn-edit" title="Edit Role" onclick="editInvigilator(${index})">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.15rem; height: 1.15rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                    </button>
+                    <button type="button" class="btn-icon btn-delete" title="Remove" onclick="deleteInvigilator(${index})">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.15rem; height: 1.15rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </div>
+            </li>
+        `;
+    });
+}
+
+// --- Navigation Logic ---
 async function nextStep() {
     if (currentStep === 1) {
         if (!document.getElementById('examDate').value || !document.getElementById('examStartTime').value || !document.getElementById('examEndTime').value) {
-            alert("Please complete the Date and Time fields.");
-            return;
+            return alert("Please complete the Date and Time fields.");
         }
-        if (!selectedHallId) {
-            alert("Please select an Exam Hall.");
-            return;
+        if (!selectedHallId) return alert("Please select an Exam Hall.");
+        if (assignedInvigilators.length === 0) {
+            const proceed = confirm("Warning: You haven't assigned any invigilators to this exam. Do you want to proceed without them?");
+            if (!proceed) return;
         }
 
         document.getElementById('modalNextBtn').innerText = "Generating Map...";
@@ -200,7 +346,6 @@ async function nextStep() {
                 body: JSON.stringify({ 
                     course_code: selectedCourseCode,
                     session_id: currentSessionId,
-                    // NEW: Send time and hall data to check for overlapping exams
                     exam_date: document.getElementById('examDate').value,
                     start_time: document.getElementById('examStartTime').value,
                     end_time: document.getElementById('examEndTime').value,
@@ -212,29 +357,17 @@ async function nextStep() {
             if (data.status === 'success') {
                 allStudents = data.students;
                 let existingAllocations = data.existing_allocations || [];
-                globalOtherAllocations = data.other_allocations || []; // NEW: Save blocked seats
-                
-                // document.getElementById('editHallCapacity').value = selectedHallCapacity;
-                // document.getElementById('editGridRows').value = selectedHallRows;
-                // document.getElementById('editGridCols').value = selectedHallCols;
+                globalOtherAllocations = data.other_allocations || []; 
                 
                 initializeSeatState(selectedHallRows, selectedHallCols, allStudents, existingAllocations, globalOtherAllocations);
                 renderGridFromState();
                 currentStep = 2;
-            } else {
-                alert("Failed to load students: " + data.message);
-            }
-        } catch (err) {
-            alert("Network error fetching students.");
-            console.log(err);
-        }
+            } else alert("Failed to load students: " + data.message);
+        } catch (err) { alert("Network error fetching students."); console.log(err); }
         document.getElementById('modalNextBtn').disabled = false;
         
     } else if (currentStep === 2) {
-        if (unassignedStudents.length > 0) {
-            alert(`Action Required: You have ${unassignedStudents.length} student(s) who are not assigned to a seat.`);
-            return;
-        }
+        if (unassignedStudents.length > 0) return alert(`Action Required: You have ${unassignedStudents.length} student(s) who are not assigned to a seat.`);
         populateSummary();
         currentStep = 3;
     } else if (currentStep === 3) {
@@ -266,17 +399,10 @@ function updateStepperUI() {
         if (i === currentStep) indicator.classList.add('active');
     }
 
-    // FIX: Toggle the Back/Cancel button text
-    let backBtn = document.getElementById('modalBackBtn');
-    backBtn.innerHTML = currentStep === 1 ? 'Cancel' : 'Back';
-
+    document.getElementById('modalBackBtn').innerHTML = currentStep === 1 ? 'Cancel' : 'Back';
     let nextBtn = document.getElementById('modalNextBtn');
     nextBtn.innerHTML = currentStep === 3 ? 'Confirm Schedule &check;' : 'Continue &rarr;';
-    if(currentStep === 3) {
-        nextBtn.classList.add('success');
-    } else {
-        nextBtn.classList.remove('success');
-    }
+    currentStep === 3 ? nextBtn.classList.add('success') : nextBtn.classList.remove('success');
 }
 
 async function fetchAvailableHalls() {
@@ -299,7 +425,7 @@ async function fetchAvailableHalls() {
                 start_time: start,
                 end_time: end,
                 students: selectedStudentCount,
-                session_id: currentSessionId // Pass this to ignore self-conflicts
+                session_id: currentSessionId
             })
         });
         
@@ -330,7 +456,6 @@ function renderHalls(halls) {
         card.className = `hall-card ${isAvailable ? '' : 'disabled'}`;
         card.dataset.hallId = hall.exam_hall_id; 
         
-        // Dynamically style the capacity pill based on how many seats are left
         let capacityColor = (hall.remaining_capacity < 20) ? 'background:#fef2f2; color:#ef4444;' : 'background:#e0e7ff; color:#3730a3;';
         
         let statusHtml = isAvailable 
@@ -358,9 +483,12 @@ function renderHalls(halls) {
                 this.classList.add('selected');
                 selectedHallId = hall.exam_hall_id;
                 selectedHallName = hall.location;
-                selectedHallCapacity = hall.total_capacity; // Keep total for the grid validation
+                selectedHallCapacity = hall.total_capacity; 
                 selectedHallRows = hall.layout_rows;
                 selectedHallCols = hall.layout_cols;
+                
+                // NEW: Trigger fetching the invigilators once the hall is confirmed
+                fetchAvailableInvigilators();
             };
         }
         hallList.appendChild(card);
@@ -617,7 +745,7 @@ function formatTimeAMPM(time24) {
     hours = parseInt(hours, 10);
     let ampm = hours >= 12 ? 'p.m.' : 'a.m.';
     hours = hours % 12;
-    hours = hours ? hours : 12; // the hour '0' should be '12'
+    hours = hours ? hours : 12; 
     return `${hours}:${minutes} ${ampm}`;
 }
 
@@ -628,10 +756,13 @@ function populateSummary() {
     document.getElementById('summaryTime').innerText = formatTimeAMPM(document.getElementById('examStartTime').value) + " - " + formatTimeAMPM(document.getElementById('examEndTime').value);
     document.getElementById('summaryHall').innerText = selectedHallName;
     document.getElementById('summaryStudents').innerText = selectedStudentCount + " Enrolled";
-    
-    // NEW: Do not count blocked seats in the assigned total
     const assignedCount = finalSeatAllocation.filter(a => !a.is_blocked).length;
     document.getElementById('summarySeats').innerText = assignedCount + " / " + selectedHallCapacity + " Assigned";
+    
+    // Render Summary Invigilators
+    document.getElementById('summaryInvigilators').innerText = assignedInvigilators.length > 0 
+        ? assignedInvigilators.map(i => `${i.name} (${i.role})`).join(', ') 
+        : "None Assigned";
 }
 
 // --- FINAL SUBMIT API ---
@@ -650,8 +781,8 @@ async function submitFinalSchedule() {
         hall_capacity: selectedHallCapacity,
         hall_rows: selectedHallRows,
         hall_cols: selectedHallCols,
-        // NEW: Filter out blocked seats so we don't accidentally claim them
-        allocations: finalSeatAllocation.filter(a => !a.is_blocked)
+        allocations: finalSeatAllocation.filter(a => !a.is_blocked),
+        invigilators: assignedInvigilators 
     };
 
     try {
@@ -663,9 +794,7 @@ async function submitFinalSchedule() {
         const data = await response.json();
         if (data.status === 'success') window.location.reload();
         else alert("Error: " + data.message);
-    } catch (err) {
-        alert("Network fetch failed.");
-    }
+    } catch (err) { alert("Network fetch failed."); }
     btn.innerHTML = 'Confirm Schedule &check;';
     btn.disabled = false;
 }

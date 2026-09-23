@@ -21,7 +21,7 @@
         unset($_SESSION['error_msg']);
     }
 
-    $query = "SELECT u.name, u.email, s.faculty, s.programme_code, s.has_face
+    $query = "SELECT u.name, u.email, s.faculty, s.programme, s.has_face
                FROM users u
                JOIN student s ON u.user_id = s.user_id
                WHERE s.matric_id = ?";

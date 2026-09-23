@@ -25,6 +25,7 @@
             <a href="exam-scheduling.php" class="nav-link <?= ($current_page == 'exam-scheduling.php' || $current_page == 'create-exam.php' || $current_page == 'edit-exam.php') ? 'active' : '' ?>">Exam Scheduling</a>
             <a href="exam-session-management.php" class="nav-link <?= ($current_page == 'exam-session-management.php') ? 'active' : '' ?>">Exam Session Management</a>
             <a href="course-management.php" class="nav-link <?= ($current_page == 'course-management.php') ? 'active' : '' ?>">Course Management</a>
+            <a href="course-offering-management.php" class="nav-link <?= ($current_page == 'course-offering-management.php') ? 'active' : '' ?>">Course Offering Management</a>
             <a href="attendance-logging.php" class="nav-link <?= ($current_page == 'attendance-logging.php' || $current_page == 'edit-attendance.php') ? 'active' : '' ?>">Attendance Logging</a>
             <a href="student-management.php" class="nav-link <?= ($current_page == 'student-management.php' || $current_page == 'face-registration.php' || $current_page == 'edit-student.php') ? 'active' : '' ?>">Student Management</a>
             <a href="camera-management.php" class="nav-link <?= ($current_page == 'camera-management.php' || $current_page == 'camera-detail.php') ? 'active' : '' ?>">Camera Management</a>

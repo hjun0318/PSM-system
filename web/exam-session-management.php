@@ -2,16 +2,25 @@
     require_once "db.php";
     include "auth.php";
 
-    // 1. Fetch data including the Student Count via a subquery
+    // 1. Fetch the active semester context
+    $sem_query = "SELECT * FROM semester ORDER BY academic_year DESC, semester_no DESC LIMIT 1";
+    $sem_result = mysqli_query($conn, $sem_query);
+    $active_sem = mysqli_fetch_assoc($sem_result);
+    $active_sem_id = $active_sem ? $active_sem['semester_id'] : 0;
+    $academic_context_str = $active_sem ? $active_sem['academic_year'] . " Sem " . $active_sem['semester_no'] : "No Active Semester";
+
+    // 2. Fetch data filtered by active semester courses, including Section list and Student Count
     $query = "
         SELECT 
             es.*, 
             c.course_name, 
             eh.location,
-            (SELECT COUNT(*) FROM registered_course rc WHERE rc.course_code = c.course_code) as student_count
+            (SELECT COUNT(*) FROM registered_course rc WHERE rc.course_code = c.course_code) as student_count,
+            (SELECT GROUP_CONCAT(DISTINCT section_code ORDER BY section_code ASC SEPARATOR ', ') FROM course_section cs WHERE cs.course_code = c.course_code AND cs.semester_id = '$active_sem_id') as sections
         FROM exam_session es
         JOIN course c ON es.course_code = c.course_code
         LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+        WHERE c.course_code IN (SELECT course_code FROM course_section WHERE semester_id = '$active_sem_id')
         ORDER BY es.exam_date ASC, es.start_time ASC
     ";
          
@@ -24,7 +33,7 @@
         }
     }
 
-    // 2. Helper function to format time exactly like "9:00a.m."
+    // 3. Helper function to format time exactly like "9:00a.m."
     function formatMockupTime($timeString) {
         if (!$timeString) return '';
         return str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date('g:ia', strtotime($timeString)));
@@ -78,7 +87,7 @@
         
         /* Status Pills */
         .status-badge {
-            padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+            padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; white-space: nowrap; height: fit-content;
         }
         .status-active { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
         .status-upcoming { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
@@ -115,14 +124,20 @@
         ?>
 
         <main class="content-area">
-            <!-- Part 2: Search Bar & Filters -->
+            
             <div class="controls-container">
-                <div class="search-wrapper">
-                    <svg fill="none" stroke="#6b7280" viewBox="0 0 24 24" width="20" height="20"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <input type="text" id="searchInput" placeholder="Search courses...">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                    <div class="search-wrapper" style="margin: 0; flex-grow: 1;">
+                        <svg fill="none" stroke="#6b7280" viewBox="0 0 24 24" width="20" height="20"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        <input type="text" id="searchInput" placeholder="Search courses...">
+                    </div>
+                    
+                    <div style="background: #ffffff; padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid #d1d5db; font-weight: 600; color: #4b5563; font-size: 0.9rem;">
+                        Active Context: <span style="color: #2563eb;"><?= htmlspecialchars($academic_context_str) ?></span>
+                    </div>
                 </div>
 
-                <div class="filter-pills">
+                <div class="filter-pills" style="margin-top: 1.5rem;">
                     <button class="filter-pill active" data-filter="all">All</button>
                     <button class="filter-pill" data-filter="active">Active</button>
                     <button class="filter-pill" data-filter="upcoming">Upcoming</button>
@@ -130,11 +145,9 @@
                 </div>
             </div>
 
-            <!-- Part 3: Session Cards Grid -->
             <div class="session-grid" id="sessionGrid">
                 <?php if (count($all_sessions) > 0): ?>
                     <?php foreach($all_sessions as $exam): 
-                        // Determine Dynamic Display Status
                         $db_status = strtolower($exam['status']);
                         if ($db_status === 'ended') {
                             $display_status = 'Completed';
@@ -149,7 +162,13 @@
                     ?>
                     <div class="session-card" data-status="<?= strtolower($display_status) ?>">
                         <div class="session-header">
-                            <h2 class="session-title"><?= htmlspecialchars($exam['course_code']) ?> <?= htmlspecialchars($exam['course_name']) ?></h2>
+                            <div>
+                                <h2 class="session-title"><?= htmlspecialchars($exam['course_code']) ?></h2>
+                                <div style="font-size: 0.95rem; color: #4b5563; font-weight: 500; margin-top: 0.25rem;"><?= htmlspecialchars($exam['course_name']) ?></div>
+                                <div style="font-size: 0.8rem; color: #2563eb; font-weight: 700; margin-top: 0.5rem; text-transform: uppercase;">
+                                    Sec <?= htmlspecialchars($exam['sections'] ?: 'None') ?>
+                                </div>
+                            </div>
                             <span class="status-badge <?= $status_class ?>"><?= $display_status ?></span>
                         </div>
                         
@@ -180,11 +199,12 @@
                     </div>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <p style="color: #6b7280; font-style: italic;">No exam sessions scheduled yet.</p>
+                    <div style="grid-column: 1 / -1; padding: 3rem; background: #ffffff; border-radius: 1rem; border: 1px dashed #d1d5db; text-align: center;">
+                        <p style="color: #6b7280; font-size: 1.1rem; font-weight: 500;">No exam sessions scheduled for <?= htmlspecialchars($academic_context_str) ?>.</p>
+                    </div>
                 <?php endif; ?>
             </div>
 
-            <!-- Part 4: Interactive Filter Logic -->
             <script>
                 document.addEventListener('DOMContentLoaded', function() {
                     const searchInput = document.getElementById('searchInput');
@@ -196,10 +216,10 @@
                         const activeFilter = document.querySelector('.filter-pill.active').dataset.filter;
 
                         cards.forEach(card => {
-                            const title = card.querySelector('.session-title').innerText.toLowerCase();
+                            const titleText = card.querySelector('.session-header').innerText.toLowerCase();
                             const status = card.dataset.status; 
                             
-                            const matchesSearch = title.includes(searchTerm);
+                            const matchesSearch = titleText.includes(searchTerm);
                             const matchesFilter = activeFilter === 'all' || status === activeFilter;
 
                             if (matchesSearch && matchesFilter) {
@@ -210,10 +230,8 @@
                         });
                     }
 
-                    // Fire filter when typing in search
                     searchInput.addEventListener('input', filterCards);
 
-                    // Fire filter when clicking pills
                     filterBtns.forEach(btn => {
                         btn.addEventListener('click', function() {
                             filterBtns.forEach(b => b.classList.remove('active'));

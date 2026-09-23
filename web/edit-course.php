@@ -40,7 +40,7 @@
         mysqli_stmt_bind_param($update_stmt, "ss", $new_name, $course_code);
         
         if (mysqli_stmt_execute($update_stmt)) {
-            header("Location: manage-courses.php?status=updated");
+            header("Location: course-management.php?status=updated");
             exit();
         } else {
             $error_msg = "Database error: " . mysqli_error($conn);

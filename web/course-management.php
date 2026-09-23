@@ -86,8 +86,8 @@
                             <tr>
                                 <th>Course Code</th>
                                 <th>Course Name</th>
-                                <th>Registered Students</th>
-                                <th>Exam Sessions</th>
+                                <!-- <th>Registered Students</th>
+                                <th>Exam Sessions</th> -->
                                 <th class="text-right">Actions</th>
                             </tr>
                         </thead>
@@ -97,7 +97,7 @@
                                 <tr class="course-row">
                                     <td class="course-code font-medium" style="color: var(--primary-blue);"><?= htmlspecialchars($row['course_code']) ?></td>
                                     <td class="course-name"><?= htmlspecialchars($row['course_name']) ?></td>
-                                    <td>
+                                    <!-- <td>
                                         <span style="background-color: #f3f4f6; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; font-weight: 500; color: #4b5563;">
                                             <?= $row['total_students'] ?>
                                         </span>
@@ -106,13 +106,13 @@
                                         <span style="background-color: #f3f4f6; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; font-weight: 500; color: #4b5563;">
                                             <?= $row['total_exams'] ?>
                                         </span>
-                                    </td>
+                                    </td> -->
                                     <td class="text-right">
                                         <div class="action-buttons">
                                             <!-- Manage / View Details -->
-                                            <a href="view-course-details.php?id=<?= urlencode($row['course_code']) ?>" class="btn-icon" title="Manage Details" style="color: #4b5563; background-color: #f3f4f6;">
+                                            <!-- <a href="view-course-details.php?id=<?= urlencode($row['course_code']) ?>" class="btn-icon" title="Manage Details" style="color: #4b5563; background-color: #f3f4f6;">
                                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                                            </a>
+                                            </a> -->
                                             
                                             <!-- Edit -->
                                             <a href="edit-course.php?id=<?= urlencode($row['course_code']) ?>" class="btn-icon btn-edit" title="Edit Course">

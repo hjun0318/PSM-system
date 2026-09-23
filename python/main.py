@@ -74,22 +74,6 @@ def get_face_embedding(image_path):
     faces = sorted(faces, key=lambda x: (x.bbox[2]-x.bbox[0]) * (x.bbox[3]-x.bbox[1]), reverse=True)
     return faces[0].normed_embedding.tolist()
 
-def move_folder(source_path, destination_root):
-    try:
-        if not os.path.exists(destination_root):
-            os.makedirs(destination_root)
-            
-        folder_name = os.path.basename(os.path.normpath(source_path))
-        destination_path = os.path.join(destination_root, folder_name)
-        
-        # Forcefully delete the leftover folder if it exists
-        if os.path.exists(destination_path):
-            shutil.rmtree(destination_path)
-
-        shutil.move(source_path, destination_path)
-    except Exception as e:
-        print(f"Failed to move folder: {e}")
-
 def send_notification(user_id, message, notif_type="System Alert"):
     url = "http://web/api-trigger-notification.php"
     payload = {"user_id": user_id, "message": message, "type": notif_type}
@@ -115,43 +99,66 @@ def parse_stored_vector(raw):
 def process_face_registration(user_id, temp_folder_path, processed_destination_root):
     valid_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.webp')
     conn, cursor = None, None
-    
+
     try:
         print(f"\n[DEBUG] === Starting Registration for User {user_id} ===", flush=True)
         conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
         cursor = conn.cursor()
-        
-        # 1. Extract Vectors
+
+        # Architecture paths
+        user_root = os.path.join(processed_destination_root, str(user_id))
+        ref_dir = os.path.join(user_root, "reference")
+        trained_dir = os.path.join(user_root, "trained")
+
+        # 1. Load Anchor directly from the reference folder
+        anchor_embedding = None
+        anchor_filename = None
+        if os.path.exists(ref_dir):
+            for filename in os.listdir(ref_dir):
+                if filename.lower().endswith(valid_extensions):
+                    anchor_path = os.path.join(ref_dir, filename)
+                    anchor_embedding = get_face_embedding(anchor_path)
+                    if anchor_embedding is not None:
+                        anchor_filename = filename
+                        anchor_embedding = np.array(anchor_embedding, dtype=np.float32)
+                        break
+
+        if anchor_embedding is None:
+            print("[DEBUG] FAILED: No valid anchor image found in reference folder.", flush=True)
+            send_notification(user_id, "Registration failed: No valid reference image found. Please upload your reference ID first.", "Error")
+            if os.path.exists(temp_folder_path):
+                shutil.rmtree(temp_folder_path)
+            return
+
+        # 2. Extract Vectors for the 10 training images
         new_embeddings = []
         filenames = []
-        for filename in os.listdir(temp_folder_path):
-            if filename.lower().endswith(valid_extensions):
-                image_path = os.path.join(temp_folder_path, filename)
-                embedding = get_face_embedding(image_path)
-                if embedding is not None:
-                    new_embeddings.append(np.array(embedding, dtype=np.float32))
-                    filenames.append(filename)
+        if os.path.exists(temp_folder_path):
+            for filename in os.listdir(temp_folder_path):
+                if filename.lower().endswith(valid_extensions):
+                    image_path = os.path.join(temp_folder_path, filename)
+                    embedding = get_face_embedding(image_path)
+                    if embedding is not None:
+                        new_embeddings.append(np.array(embedding, dtype=np.float32))
+                        filenames.append(filename)
 
         print(f"[DEBUG] Successfully extracted faces from {len(new_embeddings)} images.", flush=True)
 
         if len(new_embeddings) != 10:
             print("[DEBUG] FAILED: Did not find exactly 10 faces.", flush=True)
             send_notification(user_id, f"Registration failed: Found {len(new_embeddings)}/10 valid faces. Please ensure your face is clearly visible in all photos.", "Error")
-            shutil.rmtree(temp_folder_path)
+            if os.path.exists(temp_folder_path):
+                shutil.rmtree(temp_folder_path)
             return
 
-        anchor = new_embeddings[0]
-        print(f"[DEBUG] Anchor image selected: {filenames[0]}", flush=True)
-        
-        # Rule 2: Intra-batch Validation (Contamination & Duplicates)
-        for i in range(1, len(new_embeddings)):
-            dist = compute_distance(anchor, new_embeddings[i])
-            print(f"[DEBUG] Compare Anchor vs {filenames[i]} -> Distance: {dist:.4f}", flush=True)
-            
-            # Increased threshold to 0.60 to account for head tilting and lighting changes
+        # 3. Validate against the Anchor (Identity Fraud Check + Intra-batch Check combined)
+        for i in range(len(new_embeddings)):
+            dist = compute_distance(anchor_embedding, new_embeddings[i])
+            print(f"[DEBUG] Compare Anchor ({anchor_filename}) vs {filenames[i]} -> Distance: {dist:.4f}", flush=True)
+
             if dist > 0.60:
-                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is > 0.60. (Likely a different person)", flush=True)
-                send_notification(user_id, "Registration failed: Multiple different people detected in your uploaded photos.", "Error")
+                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is > 0.60. (Does not match reference ID)", flush=True)
+                send_notification(user_id, "Registration failed: The trained photos do not match your reference ID image.", "Security Alert")
                 shutil.rmtree(temp_folder_path)
                 return
             if dist < 0.001:
@@ -160,44 +167,32 @@ def process_face_registration(user_id, temp_folder_path, processed_destination_r
                 shutil.rmtree(temp_folder_path)
                 return
 
-        # Rule 3: Fraud Check against existing DB records
-        cursor.execute("SELECT face_embedding FROM facial_embedding WHERE user_id = ?", (user_id,))
-        old_records = cursor.fetchall()
-        
-        if old_records:
-            print("[DEBUG] Existing face records found. Performing Fraud Check...", flush=True)
-            matched_identity = False
-            for old_raw in old_records:
-                old_vec = parse_stored_vector(old_raw[0])
-                old_dist = compute_distance(anchor, old_vec)
-                print(f"[DEBUG] Compare Anchor vs DB Record -> Distance: {old_dist:.4f}", flush=True)
-                
-                if old_dist <= 0.5: # Slightly looser tolerance for aging over time
-                    matched_identity = True
-                    break
-                    
-            if not matched_identity:
-                print("[DEBUG] REJECTED: Fraud Check Failed. Anchor does not match DB.", flush=True)
-                send_notification(user_id, "Security Alert: The submitted face does not match your existing registered identity. Update rejected.", "Security Alert")
-                shutil.rmtree(temp_folder_path)
-                return
+        # 4. Final Insert into DB
+        print("[DEBUG] Clearing old embeddings and inserting new ones...", flush=True)
+        cursor.execute("DELETE FROM facial_embedding WHERE user_id = ?", (user_id,))
 
-            print("[DEBUG] Fraud Check Passed. Deleting old embeddings...", flush=True)
-            cursor.execute("DELETE FROM facial_embedding WHERE user_id = ?", (user_id,))
-            old_archive_dir = os.path.join(processed_destination_root, str(user_id))
-            if os.path.exists(old_archive_dir):
-                shutil.rmtree(old_archive_dir)
+        # Re-insert the anchor (since we cleared the table)
+        cursor.execute("INSERT INTO facial_embedding (user_id, face_embedding) VALUES (?, VEC_FromText(?))", (user_id, str(anchor_embedding.tolist())))
 
-        # 4. Final Insert
-        print("[DEBUG] Inserting new embeddings into MariaDB...", flush=True)
+        # Insert the 10 trained embeddings
         for emb in new_embeddings:
             cursor.execute("INSERT INTO facial_embedding (user_id, face_embedding) VALUES (?, VEC_FromText(?))", (user_id, str(emb.tolist())))
 
         cursor.execute("UPDATE student SET has_face = 1 WHERE user_id = ?", (user_id,))
         conn.commit()
-        
-        move_folder(temp_folder_path, processed_destination_root)
-        send_notification(user_id, "Biometric update successful! Your 10-angle face registration is fully verified and active.", "Success")
+
+        # 5. Move trained images to the architecture directory
+        if os.path.exists(trained_dir):
+            shutil.rmtree(trained_dir)
+        os.makedirs(trained_dir, exist_ok=True)
+
+        for filename in filenames:
+            shutil.move(os.path.join(temp_folder_path, filename), os.path.join(trained_dir, filename))
+
+        if os.path.exists(temp_folder_path):
+            shutil.rmtree(temp_folder_path)
+
+        send_notification(user_id, "Biometric update successful! Your 10-angle face registration is fully verified against your ID.", "Success")
         print("[DEBUG] === Registration Complete ===", flush=True)
 
     except Exception as e:
@@ -213,7 +208,6 @@ def register_face(data: FaceRegistration, background_tasks: BackgroundTasks):
     processed_archive = "/app/shared/user_face" 
     
     if os.path.exists(folder_to_train) and os.path.isdir(folder_to_train):
-        # Fire and forget: Python processes the 10 images while PHP has already returned the UI to the user
         background_tasks.add_task(process_face_registration, data.user_id, folder_to_train, processed_archive)
         return {"status": "success", "message": "Training queued"}
     else:

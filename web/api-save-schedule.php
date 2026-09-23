@@ -91,8 +91,8 @@ if ($session_id > 0) {
     $final_session_id = $session_id;
 
 } else {
-    // CREATE MODE: Insert new session
-    $insert_query = "INSERT INTO exam_session (course_code, exam_date, start_time, end_time, exam_hall_id, status, is_auto_start) VALUES (?, ?, ?, ?, ?, 'Scheduled', 0)";
+    // CREATE MODE: Insert new session (FIXED: Added is_auto_end)
+    $insert_query = "INSERT INTO exam_session (course_code, exam_date, start_time, end_time, exam_hall_id, status, is_auto_start, is_auto_end) VALUES (?, ?, ?, ?, ?, 'Scheduled', 0, 0)";
     $stmt = mysqli_prepare($conn, $insert_query);
     if (!$stmt) {
         ob_clean();
@@ -111,6 +111,22 @@ if ($session_id > 0) {
     
     $final_session_id = mysqli_insert_id($conn);
     mysqli_stmt_close($stmt);
+}
+
+// --- NEW: WRITE INVIGILATOR ASSIGNMENTS ---
+$invigilators = $data['invigilators'] ?? [];
+
+// 1. Clear old invigilators for this session (crucial for edit mode)
+mysqli_query($conn, "DELETE FROM session_invigilator WHERE session_id = $final_session_id");
+
+// 2. Insert the updated list of invigilators
+if (count($invigilators) > 0) {
+    $stmt_inv = mysqli_prepare($conn, "INSERT INTO session_invigilator (session_id, invigilator_id, role) VALUES (?, ?, ?)");
+    foreach ($invigilators as $inv) {
+        mysqli_stmt_bind_param($stmt_inv, "iss", $final_session_id, $inv['invigilator_id'], $inv['role']);
+        mysqli_stmt_execute($stmt_inv);
+    }
+    mysqli_stmt_close($stmt_inv);
 }
 
 // Write the Seat Allocations

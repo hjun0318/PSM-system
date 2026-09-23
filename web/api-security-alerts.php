@@ -17,6 +17,13 @@ $session_id = intval($_GET['id']);
 $action = isset($_GET['action']) ? $_GET['action'] : 'fetch';
 $dir = "/app/shared/exam_session/" . $session_id . "/";
 
+// 1.5 Track dismissed files globally in PHP's writable temp directory
+$dismissed_file_tracker = sys_get_temp_dir() . "/psm_dismissed_alerts_" . $session_id . ".json";
+$dismissed_alerts = [];
+if (file_exists($dismissed_file_tracker)) {
+    $dismissed_alerts = json_decode(file_get_contents($dismissed_file_tracker), true) ?? [];
+}
+
 // 2. Fetch Alerts
 if ($action === 'fetch') {
     $alerts = [];
@@ -26,6 +33,11 @@ if ($action === 'fetch') {
         if ($files) {
             foreach ($files as $file) {
                 $filename = basename($file);
+                
+                // FIX: Instantly hide the file if an admin has already dismissed it
+                if (in_array($filename, $dismissed_alerts)) {
+                    continue;
+                }
                 
                 // Determine label based on prefix
                 $type = (strpos($filename, 'unauthorized') !== false) ? 'Wrong Hall' : 'Unknown Face';
@@ -62,12 +74,17 @@ if ($action === 'delete') {
     $path = $dir . $file;
     
     if (file_exists($path) && (strpos($file, 'unknown_') === 0 || strpos($file, 'unauthorized_') === 0)) {
-        // Use @ to suppress system-level warnings, capture boolean result
-        if (@unlink($path)) {
-            echo json_encode(["status" => "success"]);
-        } else {
-            echo json_encode(["status" => "error", "message" => "Permission denied to delete file."]);
+        
+        // Track as dismissed globally regardless of strict file ownership permissions
+        if (!in_array($file, $dismissed_alerts)) {
+            $dismissed_alerts[] = $file;
+            file_put_contents($dismissed_file_tracker, json_encode($dismissed_alerts));
         }
+        
+        // Still attempt to delete physically just in case permissions allow it
+        @unlink($path); 
+        
+        echo json_encode(["status" => "success"]);
     } else {
         echo json_encode(["status" => "error", "message" => "File not found or protected"]);
     }

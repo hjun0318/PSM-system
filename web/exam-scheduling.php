@@ -2,14 +2,18 @@
     require_once "db.php";
     include "auth.php";
 
-    // Fetch Course & Scheduling Status Data
-    // We group by course to see if an exam session exists.
-    // If it exists, we fetch the hall and time. If not, status is "Unscheduled".
+    $sem_query = "SELECT * FROM semester ORDER BY academic_year DESC, semester_no DESC LIMIT 1";
+    $sem_result = mysqli_query($conn, $sem_query);
+    $active_sem = mysqli_fetch_assoc($sem_result);
+    $active_sem_id = $active_sem ? $active_sem['semester_id'] : 0;
+    $academic_context_str = $active_sem ? $active_sem['academic_year'] . " Sem " . $active_sem['semester_no'] : "No Active Semester";
+
     $query = "
         SELECT 
             c.course_code, 
             c.course_name,
             (SELECT COUNT(*) FROM registered_course rc WHERE rc.course_code = c.course_code) as student_count,
+            (SELECT GROUP_CONCAT(section_code ORDER BY section_code ASC SEPARATOR ', ') FROM course_section WHERE course_code = c.course_code AND semester_id = '$active_sem_id') as sections,
             es.session_id,
             es.exam_date,
             es.start_time,
@@ -18,8 +22,11 @@
             es.exam_hall_id,
             eh.location as hall_name
         FROM course c
+        JOIN course_section cs ON c.course_code = cs.course_code
         LEFT JOIN exam_session es ON c.course_code = es.course_code
         LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+        WHERE cs.semester_id = '$active_sem_id'
+        GROUP BY c.course_code
         ORDER BY c.course_code ASC
     ";
     
@@ -27,11 +34,27 @@
     $courses = [];
     if ($result) {
         while ($row = mysqli_fetch_assoc($result)) {
+            $invigilators = [];
+            if ($row['session_id']) {
+                // NEW: JOIN users table to grab the real name of pre-assigned invigilators
+                $inv_q = mysqli_query($conn, "
+                    SELECT i.invigilator_id, u.name, si.role 
+                    FROM session_invigilator si 
+                    JOIN invigilator i ON si.invigilator_id = i.invigilator_id 
+                    JOIN users u ON i.user_id = u.user_id 
+                    WHERE si.session_id = " . $row['session_id']
+                );
+                if ($inv_q) {
+                    while($i = mysqli_fetch_assoc($inv_q)) {
+                        $invigilators[] = $i;
+                    }
+                }
+            }
+            $row['invigilators_json'] = json_encode($invigilators);
             $courses[] = $row;
         }
     }
 
-    // --- NEW: Format data for FullCalendar ---
     $calendar_events = [];
     foreach ($courses as $c) {
         if (!empty($c['session_id'])) {
@@ -40,7 +63,6 @@
                 'title' => $c['course_code'],
                 'start' => $c['exam_date'] . 'T' . $c['start_time'],
                 'end' => $c['exam_date'] . 'T' . $c['end_time'],
-                // Apply styling to match your mockup UI
                 'backgroundColor' => '#f3f4f6', 
                 'borderColor' => '#e5e7eb',
                 'textColor' => '#111827',
@@ -54,7 +76,6 @@
     }
     $calendar_events_json = json_encode($calendar_events);
 
-    // --- NEW: Fetch All Exam Halls & Their Scheduled Sessions for Tab 3 ---
     $halls_query = "
         SELECT 
             eh.exam_hall_id, eh.location, eh.capacity, eh.layout_rows, eh.layout_cols,
@@ -98,13 +119,23 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/exam-scheduling.css">
-    <!-- FullCalendar CSS for the Calendar Tab -->
     <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet" />
     <script src="js/sidebar.js"></script>
     <script src="js/exam-scheduling.js"></script>
-    <!-- FullCalendar CSS & JS -->
-    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <style>
+        .offered-course-card { border: 1px solid #e5e7eb; border-radius: 0.75rem; overflow: hidden; }
+        .section-list { list-style: none; padding: 0; margin: 0; }
+        .section-item { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid #f3f4f6; }
+        .section-item:last-child { border-bottom: none; }
+        .add-section-row { padding: 1rem 1.5rem; background: #ffffff; text-align: center; }
+        
+        .btn-icon { padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-edit { color: #2563eb; background: #eff6ff; }
+        .btn-edit:hover { background: #dbeafe; }
+        .btn-delete { color: #dc2626; background: #fef2f2; }
+        .btn-delete:hover { background: #fee2e2; }
+    </style>
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -118,29 +149,18 @@
 
         <main class="content-area">
             
-            <!-- 1. Top Navigation Pills -->
             <div class="nav-pills">
-                <button class="pill-btn" onclick="switchTab('coursesTab', this)">
-                    Courses
-                </button>
-
-                <button class="pill-btn" onclick="switchTab('calendarTab', this)">
-                    Calendar
-                </button>
-
-                <button class="pill-btn" onclick="switchTab('hallsTab', this)">
-                    Exam Halls
-                </button>
+                <button class="pill-btn" onclick="switchTab('coursesTab', this)">Courses</button>
+                <button class="pill-btn" onclick="switchTab('calendarTab', this)">Calendar</button>
+                <button class="pill-btn" onclick="switchTab('hallsTab', this)">Exam Halls</button>
             </div>
 
-            <!-- 2. Global Search Bar & View Toggles -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
                 <div class="search-wrapper" style="margin-bottom: 0;">
                     <svg fill="none" stroke="#6b7280" viewBox="0 0 24 24" width="20" height="20"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     <input type="text" id="globalSearch" placeholder="Search courses or halls...">
                 </div>
                 
-                <!-- NEW: Calendar View Toggles (Hidden by default, shown when Calendar tab is active) -->
                 <div id="calendarViewToggles" style="display: none; background: #ffffff; border: 1px solid #d1d5db; border-radius: 0.5rem; overflow: hidden;">
                     <button class="cal-toggle-btn active" id="btnGrid" onclick="changeCalView('dayGridMonth', this)" style="border-right: 1px solid #d1d5db;">
                         <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -151,7 +171,7 @@
                 </div>
             </div>
 
-            <!-- TAB 1: COURSES (12.png) -->
+            <!-- TAB 1: COURSES -->
             <div id="coursesTab" class="tab-content">
                 <table class="scheduling-table">
                     <thead>
@@ -165,11 +185,16 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($courses as $course): ?>
+                        <?php foreach ($courses as $course): 
+                            $academic_str = $academic_context_str . " | Sec " . ($course['sections'] ?: "None");
+                            $encoded_name = htmlspecialchars(addslashes($course['course_name']), ENT_QUOTES);
+                            $encoded_inv = htmlspecialchars($course['invigilators_json'], ENT_QUOTES);
+                        ?>
                             <tr>
                                 <td>
                                     <strong><?= htmlspecialchars($course['course_code']) ?></strong><br>
-                                    <span style="color: #6b7280; font-size: 0.85rem;"><?= htmlspecialchars($course['course_name']) ?></span>
+                                    <span style="color: #4b5563; font-size: 0.85rem; display: block; margin-bottom: 0.2rem;"><?= htmlspecialchars($course['course_name']) ?></span>
+                                    <span style="color: #2563eb; font-size: 0.75rem; font-weight: 600; text-transform: uppercase;"><?= $academic_str ?></span>
                                 </td>
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 0.4rem; color: #4b5563;">
@@ -203,9 +228,9 @@
                                 </td>
                                 <td>
                                     <?php if ($course['session_id']): ?>
-                                        <button class="btn-action" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= htmlspecialchars(addslashes($course['course_name'])) ?>', <?= $course['student_count'] ?>, <?= $course['session_id'] ?>, '<?= $course['exam_date'] ?>', '<?= $course['start_time'] ?>', '<?= $course['end_time'] ?>', <?= $course['exam_hall_id'] ?>)">Edit</button>
+                                        <button class="btn-action" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, <?= $course['session_id'] ?>, '<?= $course['exam_date'] ?>', '<?= $course['start_time'] ?>', '<?= $course['end_time'] ?>', <?= $course['exam_hall_id'] ?>, '<?= $academic_str ?>', '<?= $encoded_inv ?>')">Edit</button>
                                     <?php else: ?>
-                                        <button class="btn-action primary" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= htmlspecialchars(addslashes($course['course_name'])) ?>', <?= $course['student_count'] ?>, null, null, null, null, null)">Schedule</button>
+                                        <button class="btn-action primary" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, null, null, null, null, null, '<?= $academic_str ?>', '[]')">Schedule</button>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -214,7 +239,7 @@
                 </table>
             </div>
 
-            <!-- TAB 2: CALENDAR (16.png / 17.png) -->
+            <!-- TAB 2: CALENDAR -->
             <div id="calendarTab" class="tab-content">
                 <div id="examCalendar" style="min-height: 600px;"></div>
             </div>
@@ -230,7 +255,6 @@
                         $lock_status = $has_exams ? 'true' : 'false';
                     ?>
                         <div class="hall-display-card">
-                            <!-- Card Header -->
                             <div class="hall-header-flex">
                                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                                     <svg fill="currentColor" viewBox="0 0 20 20" width="24" height="24"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
@@ -241,17 +265,14 @@
 
                             <p class="scheduled-label">Scheduled Exams</p>
                             
-                            <!-- Scheduled Exams List -->
                             <div class="scheduled-exams-container">
                                 <?php if ($has_exams): ?>
                                     <?php foreach ($hall['sessions'] as $session): 
-                                        // Format times to match mockup (e.g., 9:00a.m.)
                                         $start_format = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date('g:ia', strtotime($session['start_time'])));
                                         $end_format = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date('g:ia', strtotime($session['end_time'])));
                                     ?>
                                         <div class="session-inner-card">
                                             <div class="session-course-title"><?= htmlspecialchars($session['course_code'] . ' ' . $session['course_name']) ?></div>
-                                            
                                             <div class="session-detail-row">
                                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                                                 <?= date('j F Y', strtotime($session['exam_date'])) ?>
@@ -259,10 +280,6 @@
                                             <div class="session-detail-row">
                                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                                 <?= $start_format ?>-<?= $end_format ?>
-                                            </div>
-                                            <div class="session-detail-row">
-                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                                                <?= $session['enrolled_students'] ?> students
                                             </div>
                                         </div>
                                     <?php endforeach; ?>
@@ -272,13 +289,11 @@
                                     </div>
                                 <?php endif; ?>
 
-                                <!-- Action Buttons -->
                                 <div style="display: flex; gap: 0.5rem; margin-top: auto;">
                                     <button type="button" class="btn-edit-hall" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" 
                                         onclick="openHallModal('edit_info', <?= $hall['exam_hall_id'] ?>, '<?= htmlspecialchars(addslashes($hall['location']), ENT_QUOTES) ?>', <?= $hall['capacity'] ?>, <?= $hall['layout_rows'] ?>, <?= $hall['layout_cols'] ?>)">
                                         Edit Info
                                     </button>
-                                    
                                     <button type="button" class="btn-edit-hall <?= $has_exams ? 'locked' : '' ?>" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" 
                                         onclick="openHallEditor(<?= $hall['exam_hall_id'] ?>, <?= $lock_status ?>, '<?= htmlspecialchars(addslashes($hall['location']), ENT_QUOTES) ?>', <?= $hall['capacity'] ?>, <?= $hall['layout_rows'] ?>, <?= $hall['layout_cols'] ?>)">
                                         <?= $has_exams ? 'Grid Locked' : 'Edit Grid' ?>
@@ -294,21 +309,20 @@
             <div id="scheduleModal" class="modal-overlay hidden">
                 <div class="modal-container">
                     
-                    <!-- Header -->
                     <div class="modal-header">
                         <h2>Schedule Exam</h2>
                         <div class="modal-subtitle">
-                            <span id="modalCourseCode" style="color: #2563eb; font-weight: 600;">BIT34103</span> • 
-                            <span id="modalCourseName">Mobile Application Development</span> • 
+                            <span id="modalCourseCode" style="color: #2563eb; font-weight: 600;"></span> • 
+                            <span id="modalCourseName"></span> • 
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                            <span id="modalStudentCount">90</span> students
+                            <span id="modalStudentCount"></span> students •
+                            <span id="modalAcademicContext" style="font-weight: 600;"></span>
                         </div>
                     </div>
 
-                    <!-- Stepper -->
                     <div class="stepper">
                         <div class="step active" id="stepIndicator1">
-                            <div class="step-circle">1</div> <span>Details & Hall</span>
+                            <div class="step-circle">1</div> <span>Details & Staff</span>
                         </div>
                         <div class="step-line"></div>
                         <div class="step" id="stepIndicator2">
@@ -320,7 +334,7 @@
                         </div>
                     </div>
 
-                    <!-- STEP 1: Details & Hall -->
+                    <!-- STEP 1: Details, Hall & Invigilators -->
                     <div id="step1" class="step-content active">
                         <div class="form-grid">
                             <div class="form-group">
@@ -341,15 +355,35 @@
                             <svg fill="currentColor" viewBox="0 0 20 20" width="18" height="18"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
                             Select Exam Hall
                         </label>
-                        
                         <div class="hall-grid" id="hallGridList">
                             <!-- JS will populate hall cards here based on capacity -->
+                        </div>
+
+                        <!-- NEW: Invigilators Dropdown Module -->
+                        <label style="font-weight: 600; color: #111827; margin: 2rem 0 1rem 0; display: flex; align-items: center; gap: 0.5rem;">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            Assign Invigilators
+                        </label>
+                        <div class="offered-course-card" style="margin-bottom: 0.5rem; background: #ffffff;">
+                            <ul class="section-list" id="invigilatorList">
+                                <!-- JS Populated -->
+                            </ul>
+                            <div class="add-section-row" style="background: #f8fafc; display: flex; gap: 0.5rem; align-items: center;">
+                                <select id="invigilatorSelect" class="form-input" style="flex: 1; padding: 0.5rem; font-size: 0.9rem;">
+                                    <option value="">-- Select Hall First --</option>
+                                </select>
+                                <select id="invigilatorRole" class="form-input" style="width: 130px; padding: 0.5rem; font-size: 0.9rem;">
+                                    <option value="Assistant">Assistant</option>
+                                    <option value="Chief">Chief</option>
+                                </select>
+                                <button type="button" class="btn-continue" style="padding: 0.5rem 1.25rem; font-size: 0.9rem; border-radius: 0.5rem;" onclick="addInvigilatorFromUI()">Add</button>
+                            </div>
                         </div>
                     </div>
 
                     <!-- STEP 2: Seat Map -->
                     <div id="step2" class="step-content">
-
+                        <!-- Seat map untouched -->
                         <div class="seat-map-layout">
                             <div class="seat-map-main">
                                 <div class="seat-legend">
@@ -359,10 +393,7 @@
                                     <div class="legend-item"><div class="seat-box seat-blocked"></div> Taken (Other Exam)</div>
                                 </div>
                                 <div class="lecturer-desk">Lecturer Desk</div>
-                                
-                                <div id="seatGrid" class="seat-grid">
-                                    <!-- JS will inject the interactive grid here -->
-                                </div>
+                                <div id="seatGrid" class="seat-grid"></div>
                             </div>
                             
                             <div class="seat-sidebar">
@@ -373,23 +404,16 @@
                                 <p style="color: #6b7280; font-size: 0.85rem; font-weight: 600; margin-top: 1rem; text-transform: uppercase;">Matric Number:</p>
                                 <p id="sideStudentMatric" style="color: #111827; font-weight: 500;">-</p>
                                 
-                                <!-- Dynamic Action Area -->
                                 <div id="sidebarActionButtons" class="hidden" style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e5e7eb;">
-                                    
-                                    <!-- NEW: Change Student Button -->
                                     <button id="btnChangeStudent" class="btn-side btn-side-outline" onclick="clearSelectedSeat()">Change Student</button>
-                                    
-                                    <!-- Clear Seat Button -->
                                     <button id="btnClearSeat" class="btn-side btn-side-danger" onclick="clearSelectedSeat()">Clear Seat</button>
                                     
-                                    <!-- Assign Seat Controls -->
                                     <div id="assignControls" class="hidden">
                                         <select id="unassignedSelect" class="form-input" style="margin-bottom: 0.5rem; font-size: 0.85rem; padding: 0.4rem;"></select>
                                         <button id="btnAssignSeat" class="btn-side btn-side-outline" onclick="assignSelectedSeat()">Assign Student</button>
                                     </div>
                                 </div>
 
-                                <!-- Validation Warning -->
                                 <div id="unassignedWarning" class="hidden" style="margin-top: 1rem; padding: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 0.5rem; color: #dc2626; font-size: 0.85rem; font-weight: 600; display: flex; align-items: flex-start; gap: 0.5rem;">
                                     <svg fill="currentColor" viewBox="0 0 20 20" width="16" height="16" style="margin-top: 0.1rem; flex-shrink: 0;"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
                                     <span><span id="unassignedCount">0</span> student(s) unassigned!</span>
@@ -409,43 +433,24 @@
                         <p style="color: #6b7280; margin-bottom: 2rem;">Please review the details below before confirming</p>
                         
                         <div style="background: #f9fafb; padding: 1.5rem; border-radius: 0.75rem; text-align: left; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Course</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summaryCourse">-</div>
-                            </div>
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Students</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summaryStudents">-</div>
-                            </div>
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Date</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summaryDate">-</div>
-                            </div>
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Time</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summaryTime">-</div>
-                            </div>
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Hall</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summaryHall">-</div>
-                            </div>
-                            <div>
-                                <span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Seats</span>
-                                <div style="color: #4b5563; margin-top: 0.25rem;" id="summarySeats">-</div>
-                            </div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Course</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryCourse">-</div></div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Students</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryStudents">-</div></div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Date</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryDate">-</div></div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Time</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryTime">-</div></div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Hall</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryHall">-</div></div>
+                            <div><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Seats</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summarySeats">-</div></div>
+                            <div style="grid-column: 1 / -1;"><span style="font-weight: 600; font-size: 0.9rem; color: #111827;">Staff</span><div style="color: #4b5563; margin-top: 0.25rem;" id="summaryInvigilators">-</div></div>
                         </div>
                     </div>
 
-                    <!-- Footer Controls -->
                     <div class="modal-footer">
-                        <!-- FIX: Added ID and changed onclick to handle both Back and Cancel -->
                         <button class="btn-cancel" id="modalBackBtn" onclick="prevOrCancelStep()">Cancel</button>
                         <button class="btn-continue" id="modalNextBtn" onclick="nextStep()">Continue &rarr;</button>
                     </div>
                 </div>
             </div>
 
-            <!-- ================= HALL MANAGEMENT MODAL ================= -->
+                <!-- ================= HALL MANAGEMENT MODAL ================= -->
             <div id="hallModal" class="modal-overlay hidden">
                 <div class="modal-container" style="max-width: 650px;">
                     <div class="modal-header">
@@ -503,11 +508,9 @@
 
         </main>
     </div>
-
+    
     <script>
-        // ================= CALENDAR LOGIC =================
         let calendar;
-
         document.addEventListener('DOMContentLoaded', function() {
             const calendarEl = document.getElementById('examCalendar');
             
