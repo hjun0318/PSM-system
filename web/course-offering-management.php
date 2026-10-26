@@ -97,7 +97,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Course Offering Management - Face Recognition Attendance</title>
+    <title>Course Offering Management</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
@@ -152,14 +152,14 @@
 
     <div class="main-wrapper">
         <?php 
-            $page_title = "Course Offerings";
+            $page_title = "Course Offerings Management";
             include "topbar.php"; 
         ?>
         <main class="content-area">
             
-            <div class="page-header">
+            <!-- <div class="page-header">
                 <h1 class="page-title">Course Offering Management</h1>
-            </div>
+            </div> -->
 
             <!-- Top Filter / Selector -->
             <div class="card">

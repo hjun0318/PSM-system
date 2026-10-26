@@ -64,10 +64,12 @@ $role_permissions = [
         'view-exam-session.php',
         'exam-scheduling-old.php',
         'camera-status.php',
-        'course-offering-management.php'
+        'course-offering-management.php',
+        'report.php',
+        'process-report.php'
     ],
     
-    'exam invigilator' => [
+    'invigilator' => [
         'topbar.php',
         'dashboard.php',
         'generate-report.php',
@@ -82,7 +84,9 @@ $role_permissions = [
         'api-active-exams.php',
         'api-toggle-autostart.php',
         'exam-session-management.php',
-        'view-exam-session.php'
+        'view-exam-session.php',
+        'report.php',
+        'process-report.php'
     ],
     
     'student' => [

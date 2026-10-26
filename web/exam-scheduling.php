@@ -148,6 +148,20 @@
         ?>
 
         <main class="content-area">
+            <?php if (isset($_GET['status'])): ?>
+                <?php 
+                    $msg = '';
+                    if ($_GET['status'] == 'deleted') $msg = "Exam session successfully deleted.";
+                    if ($_GET['status'] == 'created') $msg = "Exam session successfully scheduled.";
+                    if ($_GET['status'] == 'updated') $msg = "Exam session successfully updated.";
+                ?>
+                <?php if ($msg): ?>
+                    <div style="background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        <?= $msg ?>
+                    </div>
+                <?php endif; ?>
+            <?php endif; ?>
             
             <div class="nav-pills">
                 <button class="pill-btn" onclick="switchTab('coursesTab', this)">Courses</button>
@@ -228,9 +242,20 @@
                                 </td>
                                 <td>
                                     <?php if ($course['session_id']): ?>
-                                        <button class="btn-action" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, <?= $course['session_id'] ?>, '<?= $course['exam_date'] ?>', '<?= $course['start_time'] ?>', '<?= $course['end_time'] ?>', <?= $course['exam_hall_id'] ?>, '<?= $academic_str ?>', '<?= $encoded_inv ?>')">Edit</button>
+                                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                            <!-- Existing Edit Button -->
+                                            <button type="button" class="btn-action" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, <?= $course['session_id'] ?>, '<?= $course['exam_date'] ?>', '<?= $course['start_time'] ?>', '<?= $course['end_time'] ?>', <?= $course['exam_hall_id'] ?>, '<?= $academic_str ?>', '<?= $encoded_inv ?>')">Edit</button>
+                                            
+                                            <!-- NEW Delete Button -->
+                                            <a href="delete-exam.php?id=<?= $course['session_id'] ?>" 
+                                            class="btn-action" 
+                                            style="background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;" 
+                                            onclick="return confirm('Are you sure you want to permanently delete this scheduled exam session? All seat assignments and attendance data will be lost.');">
+                                            Delete
+                                            </a>
+                                        </div>
                                     <?php else: ?>
-                                        <button class="btn-action primary" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, null, null, null, null, null, '<?= $academic_str ?>', '[]')">Schedule</button>
+                                        <button type="button" class="btn-action primary" onclick="openScheduleModal('<?= htmlspecialchars($course['course_code']) ?>', '<?= $encoded_name ?>', <?= $course['student_count'] ?>, null, null, null, null, null, '<?= $academic_str ?>', '[]')">Schedule</button>
                                     <?php endif; ?>
                                 </td>
                             </tr>

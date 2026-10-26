@@ -214,14 +214,14 @@
                     function filterCards() {
                         const searchTerm = searchInput.value.toLowerCase();
                         const activeFilter = document.querySelector('.filter-pill.active').dataset.filter;
-
+                        
                         cards.forEach(card => {
                             const titleText = card.querySelector('.session-header').innerText.toLowerCase();
-                            const status = card.dataset.status; 
+                            const status = card.dataset.status;
                             
                             const matchesSearch = titleText.includes(searchTerm);
                             const matchesFilter = activeFilter === 'all' || status === activeFilter;
-
+                            
                             if (matchesSearch && matchesFilter) {
                                 card.style.display = 'flex';
                             } else {
@@ -230,12 +230,29 @@
                         });
                     }
 
+                    // --- TAB MEMORY: Restore the saved filter on load ---
+                    const savedFilter = localStorage.getItem('examSessionFilter') || 'all';
+                    filterBtns.forEach(btn => {
+                        if (btn.dataset.filter === savedFilter) {
+                            filterBtns.forEach(b => b.classList.remove('active')); // clear others
+                            btn.classList.add('active'); // set saved as active
+                        }
+                    });
+                    
+                    // Run the filter immediately on page load
+                    filterCards();
+
+                    // --- EVENT LISTENERS ---
                     searchInput.addEventListener('input', filterCards);
 
                     filterBtns.forEach(btn => {
                         btn.addEventListener('click', function() {
                             filterBtns.forEach(b => b.classList.remove('active'));
                             this.classList.add('active');
+                            
+                            // Save the newly selected filter to memory
+                            localStorage.setItem('examSessionFilter', this.dataset.filter);
+                            
                             filterCards();
                         });
                     });

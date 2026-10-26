@@ -2,25 +2,65 @@
     require_once "db.php";
     include "auth.php";
 
-    $matric_id = $_SESSION['matric_id'];
+    $matric_id =$_SESSION['matric_id'];
 
-    // Fetch real data from the database using registered_course instead of attendance_record
-    $query = "SELECT es.*, c.course_name, s.matric_id, eh.location
-              FROM exam_session es 
-              JOIN course c ON es.course_code = c.course_code
-              JOIN registered_course rc ON c.course_code = rc.course_code
-              JOIN student s ON s.matric_id = rc.matric_id
-              LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
-              WHERE s.matric_id = '$matric_id'
-              ORDER BY es.exam_date ASC, es.start_time ASC";
-    
-    $result = mysqli_query($conn, $query);
-    $exams = [];
+    // Safely check if section_id exists in registered_course
+    $column_check = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
+    $has_section_col = mysqli_num_rows($column_check) > 0;
+
+    // Fetch real data from the database, including the seat number and course section
+    if ($has_section_col) {$query = "SELECT es.*, c.course_name, s.matric_id, eh.location, cs.section_code, seat.seat_number
+                  FROM exam_session es 
+                  JOIN course c ON es.course_code = c.course_code
+                  JOIN registered_course rc ON c.course_code = rc.course_code
+                  JOIN student s ON s.matric_id = rc.matric_id
+                  LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+                  LEFT JOIN course_section cs ON rc.section_id = cs.section_id
+                  LEFT JOIN exam_seat seat ON es.session_id = seat.session_id AND seat.matric_id = s.matric_id
+                  WHERE s.matric_id = '$matric_id'
+                  ORDER BY es.exam_date ASC, es.start_time ASC";
+    } else {
+        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, NULL as section_code, seat.seat_number
+                  FROM exam_session es 
+                  JOIN course c ON es.course_code = c.course_code
+                  JOIN registered_course rc ON c.course_code = rc.course_code
+                  JOIN student s ON s.matric_id = rc.matric_id
+                  LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+                  LEFT JOIN exam_seat seat ON es.session_id = seat.session_id AND seat.matric_id = s.matric_id
+                  WHERE s.matric_id = '$matric_id'
+                  ORDER BY es.exam_date ASC, es.start_time ASC";
+    }
+              
+    $result = mysqli_query($conn,$query);
+
+    $exams = [];$calendar_events = []; // Array to hold formatted events for FullCalendar
+
     if($result && mysqli_num_rows($result) > 0) {
         while($row = mysqli_fetch_assoc($result)) {
-            $exams[] = $row;
+            $exams[] =$row;
+            
+            // Format for FullCalendar
+            if (!empty($row['session_id'])) {$calendar_events[] = [
+                    'id' => $row['session_id'],
+                    'title' => $row['course_code'],
+                    'start' => $row['exam_date'] . 'T' .$row['start_time'],
+                    'end' => $row['exam_date'] . 'T' .$row['end_time'],
+                    'backgroundColor' => '#eff6ff',
+                    'borderColor' => '#bfdbfe',
+                    'textColor' => '#1e3a8a',
+                    'extendedProps' => [
+                        'course_code' => $row['course_code'],
+                        'course_name' => $row['course_name'],
+                        'hall' => $row['location'] ?$row['location'] : 'Unassigned',
+                        'section' => $row['section_code'] ? 'Sec ' .$row['section_code'] : 'N/A',
+                        'seat' => $row['seat_number'] ?$row['seat_number'] : 'Unassigned'
+                    ]
+                ];
+            }
         }
     }
+    
+    $calendar_events_json = json_encode($calendar_events);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -30,14 +70,134 @@
     <title>Exam Timetable - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/invigilator-timetable.css">
-
+    
+    <!-- FullCalendar Integration -->
+    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
     <script src="js/sidebar.js"></script>
+
+    <style>
+        /* Tabs & Toggles Styling */
+        .nav-pills {
+            display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-light); padding-bottom: 1rem;
+        }
+        .pill-btn {
+            background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; padding: 0.5rem 1.25rem; border-radius: 9999px; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+        }
+        .pill-btn:hover { background: #e5e7eb; }
+        .pill-btn.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        .cal-toggle-btn {
+            background: transparent; border: none; padding: 0.5rem 0.75rem; color: #6b7280; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s;
+        }
+        .cal-toggle-btn:hover { background: #f3f4f6; color: #111827; }
+        .cal-toggle-btn.active { background: #f3f4f6; color: #2563eb; }
+
+        /* Modern Exam Card Layout */
+        .exam-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 1.5rem;
+        }
+        .exam-card-modern {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .exam-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        .exam-course-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+        .exam-course-code {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #111827;
+            margin: 0;
+        }
+        .exam-course-name {
+            font-size: 1rem;
+            color: #4b5563;
+            margin: 0;
+        }
+        .exam-course-section {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #2563eb;
+            text-transform: uppercase;
+            margin-top: 0.25rem;
+        }
+        .exam-status-badge {
+            padding: 0.35rem 0.85rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            border: 1px solid transparent;
+        }
+        .badge-gray { background-color: #f3f4f6; color: #4b5563; border-color: #d1d5db; }
+        .badge-green { background-color: #dcfce7; color: #166534; border-color: #bbf7d0; }
+        .badge-blue { background-color: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+
+        .exam-details-box {
+            background-color: #f9fafb;
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .exam-detail-row {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: #111827;
+            font-size: 0.95rem;
+        }
+        .exam-detail-icon {
+            color: #6b7280;
+            width: 1.15rem;
+            height: 1.15rem;
+            flex-shrink: 0;
+        }
+        .exam-card-footer {
+            display: flex;
+            justify-content: flex-end;
+        }
+        .btn-action-pill {
+            background-color: #d1d5db;
+            color: #374151;
+            padding: 0.5rem 1.25rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            border: none;
+            cursor: pointer;
+            transition: background 0.2s;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-action-pill.active-btn:hover { background-color: #9ca3af; }
+        .btn-action-pill.disabled-btn { opacity: 0.5; cursor: not-allowed; }
+    </style>
 </head>
 <body>
-
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
-
     <?php include "sidebar.php"; ?>
 
     <div class="main-wrapper">
@@ -45,24 +205,226 @@
             $page_title = "Exam Timetable";
             include "topbar.php"; 
         ?>
-
         <main class="content-area">
-            <div class="exam-cards-grid">
-                <?php foreach($exams as $exam): ?>
-                    <div class="exam-card">
-                        <div class="exam-card-header">
-                            <h2><?= htmlspecialchars($exam['course_code']) ?> <?= htmlspecialchars($exam['course_name']) ?></h2>
-                        </div>
-                        
-                        <div class="exam-card-body">
-                            <p><strong>Date:</strong> <?= htmlspecialchars($exam['exam_date']) ?></p>
-                            <p><strong>Time:</strong> <?= date("g:i A", strtotime($exam['start_time'])) ?> - <?= date("g:i A", strtotime($exam['end_time'])) ?></p>
-                            <p><strong>Location:</strong> <?= htmlspecialchars($exam['location']) ?></p>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+                
+                <!-- View Tabs -->
+                <div class="nav-pills" style="margin-bottom: 0; border: none; padding: 0;">
+                    <button class="pill-btn active" onclick="switchTab('cardsTab', this)">Cards View</button>
+                    <button class="pill-btn" onclick="switchTab('calendarTab', this)">Calendar View</button>
+                </div>
+                
+                <!-- Calendar View Toggles -->
+                <div id="calendarViewToggles" style="display: none; background: #ffffff; border: 1px solid #d1d5db; border-radius: 0.5rem; overflow: hidden;">
+                    <button class="cal-toggle-btn active" id="btnGrid" onclick="changeCalView('dayGridMonth', this)" title="Grid View" style="border-right: 1px solid #d1d5db;">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    </button>
+                    <button class="cal-toggle-btn" id="btnList" onclick="changeCalView('listMonth', this)" title="List View">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                    </button>
+                </div>
             </div>
+
+            <!-- TAB 1: CARDS VIEW -->
+            <div id="cardsTab" class="tab-content active">
+                <?php if (count($exams) > 0): ?>
+                    <div class="exam-cards-grid">
+                        <?php foreach($exams as$exam): 
+                            $status_lower = strtolower($exam['status']);
+                            if ($status_lower == 'ended' || $status_lower == 'completed') {$badge_text = 'COMPLETED';
+                                $badge_class = 'badge-gray';$btn_text = 'View History';
+                                $btn_link = 'attendance-history.php';$btn_class = 'active-btn';
+                            } else if ($status_lower == 'active' || $status_lower == 'starting') {
+                                $badge_text = 'ACTIVE';$badge_class = 'badge-green';
+                                $btn_text = 'Active Now';$btn_link = '#'; 
+                                $btn_class = 'disabled-btn';
+                            } else {
+                                $badge_text = 'UPCOMING';$badge_class = 'badge-blue';
+                                $btn_text = 'Scheduled';$btn_link = '#';
+                                $btn_class = 'disabled-btn';
+                            }
+
+                            // Format Time String e.g., 3:30p.m.-5:00p.m.
+                            $start_time_fmt = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date("g:ia", strtotime($exam['start_time'])));$end_time_fmt = str_replace(['am', 'pm'], ['a.m.', 'p.m.'], date("g:ia", strtotime($exam['end_time'])));$time_string = $start_time_fmt . '-' .$end_time_fmt;
+                        ?>
+                            <div class="exam-card-modern">
+                                <div class="exam-card-header">
+                                    <div class="exam-course-info">
+                                        <h2 class="exam-course-code"><?= htmlspecialchars($exam['course_code']) ?></h2>
+                                        <p class="exam-course-name"><?= htmlspecialchars($exam['course_name']) ?></p>
+                                        <span class="exam-course-section">
+                                            <?= $exam['section_code'] ? 'SEC ' . htmlspecialchars($exam['section_code']) : 'NO SECTION' ?>
+                                        </span>
+                                    </div>
+                                    <span class="exam-status-badge <?= $badge_class ?>"><?= $badge_text ?></span>
+                                </div>
+                                
+                                <div class="exam-details-box">
+                                    <div class="exam-detail-row">
+                                        <svg class="exam-detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                        <span><?= date("d F Y", strtotime($exam['exam_date'])) ?></span>
+                                    </div>
+                                    <div class="exam-detail-row">
+                                        <svg class="exam-detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                        <span><?= $time_string ?></span>
+                                    </div>
+                                    <div class="exam-detail-row">
+                                        <svg class="exam-detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                                        <span>Seat: <?= $exam['seat_number'] ? htmlspecialchars($exam['seat_number']) : 'Unassigned' ?></span>
+                                    </div>
+                                    <div class="exam-detail-row">
+                                        <svg class="exam-detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                        <span><?= htmlspecialchars($exam['location'] ?? 'Unassigned') ?></span>
+                                    </div>
+                                </div>
+                                
+                                <!-- <div class="exam-card-footer">
+                                    <?php if ($btn_class === 'active-btn'): ?>
+                                        <a href="<?= $btn_link ?>" class="btn-action-pill <?= $btn_class ?>"><?= $btn_text ?></a>
+                                    <?php else: ?>
+                                        <button class="btn-action-pill <?= $btn_class ?>" disabled><?= $btn_text ?></button>
+                                    <?php endif; ?>
+                                </div> -->
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <div style="padding: 3rem; text-align: center; background: #ffffff; border-radius: 1rem; border: 1px dashed #d1d5db; color: #6b7280;">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="48" height="48" style="margin: 0 auto 1rem auto; opacity: 0.5;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        <p style="font-size: 1.1rem; font-weight: 500;">No exams scheduled yet.</p>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <!-- TAB 2: CALENDAR VIEW -->
+            <div id="calendarTab" class="tab-content">
+                <div class="card" style="padding: 1.5rem;">
+                    <div id="examCalendar" style="min-height: 600px;"></div>
+                </div>
+            </div>
+
         </main>
     </div>
+
+    <script>
+        let calendar;
+
+        function formatCalTime(dateObj) {
+            if (!dateObj) return '';
+            let h = dateObj.getHours();
+            let m = dateObj.getMinutes();
+            let ampm = h >= 12 ? 'p.m.' : 'a.m.';
+            h = h % 12;
+            h = h ? h : 12; 
+            m = m < 10 ? '0' + m : m;
+            return h + ':' + m + ' ' + ampm;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const calendarEl = document.getElementById('examCalendar');
+            
+            calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'dayGridMonth',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: '' 
+                },
+                events: <?= $calendar_events_json ?>,
+                height: 'auto',
+                
+                datesSet: function(info) {
+                    let titleEl = document.querySelector('.fc-toolbar-title');
+                    if (titleEl) {
+                        let d = calendar.getDate();
+                        let month = String(d.getMonth() + 1).padStart(2, '0');
+                        let year = d.getFullYear();
+                        
+                        titleEl.innerHTML = `
+                            <input type="month" 
+                                   value="${year}-${month}" 
+                                   onchange="calendar.gotoDate(this.value)" 
+                                   style="border: none; font-size: 1.25rem; font-weight: 700; color: #111827; background: transparent; cursor: pointer; outline: none; text-align: center; font-family: inherit;">
+                        `;
+                    }
+                },
+                
+                eventContent: function(arg) {
+                    const props = arg.event.extendedProps;
+                    const timeString = formatCalTime(arg.event.start) + ' - ' + formatCalTime(arg.event.end);
+                    
+                    if (arg.view.type === 'listMonth') {
+                        const html = `
+                            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                                <div>
+                                    <strong style="font-size: 1.05rem; color: #111827;">
+                                        ${props.course_code} ${props.course_name}
+                                        <span style="font-size: 0.75rem; color: #2563eb; background: #eff6ff; padding: 2px 6px; border-radius: 4px; margin-left: 6px; border: 1px solid #bfdbfe; vertical-align: middle;">${props.section}</span>
+                                    </strong>
+                                    <div style="color: #6b7280; font-size: 0.85rem; margin-top: 0.25rem; display: flex; align-items: center; gap: 0.25rem;">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                        ${timeString}
+                                    </div>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div style="font-weight: 600; color: #1e3a8a; display: flex; align-items: center; gap: 0.25rem; background: #eff6ff; padding: 0.4rem 0.8rem; border-radius: 99px; border: 1px solid #bfdbfe; margin-bottom: 0.35rem; width: max-content; margin-left: auto;">
+                                        <svg fill="currentColor" viewBox="0 0 20 20" width="16" height="16"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
+                                        ${props.hall}
+                                    </div>
+                                    <div style="font-size: 0.8rem; color: #4b5563; font-weight: 600;">
+                                        Seat: <span style="color: #111827;">${props.seat}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        return { html: html };
+                    } else {
+                        const html = `
+                            <div style="font-size: 0.8rem; display: flex; flex-direction: column; gap: 2px; padding: 2px;">
+                                <strong style="color: #111827;">${props.course_code} (${props.section})</strong>
+                                <span style="font-weight: 600; color: #2563eb;">${timeString}</span>
+                                <span style="font-weight: 500; color: #4b5563;">${props.hall} | Seat: ${props.seat}</span>
+                            </div>
+                        `;
+                        return { html: html };
+                    }
+                }
+            });
+            calendar.render();
+            
+            const savedTab = localStorage.getItem('studentTimetableTab') || 'cardsTab';
+            const tabButton = document.querySelector(`.pill-btn[onclick*="'${savedTab}'"]`);
+            if (tabButton && document.getElementById(savedTab)) {
+                switchTab(savedTab, tabButton);
+            }
+        });
+
+        function switchTab(tabId, btnElement) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.pill-btn').forEach(btn => btn.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            if (btnElement) btnElement.classList.add('active');
+            
+            localStorage.setItem('studentTimetableTab', tabId);
+            
+            const toggles = document.getElementById('calendarViewToggles');
+            if (tabId === 'calendarTab') {
+                toggles.style.display = 'flex';
+                setTimeout(() => { if (calendar) calendar.updateSize(); }, 50);
+            } else {
+                toggles.style.display = 'none';
+            }
+        }
+
+        function changeCalView(viewName, btnElement) {
+            if (calendar) {
+                calendar.changeView(viewName);
+                document.querySelectorAll('.cal-toggle-btn').forEach(btn => btn.classList.remove('active'));
+                btnElement.classList.add('active');
+            }
+        }
+    </script>
 </body>
 </html>
