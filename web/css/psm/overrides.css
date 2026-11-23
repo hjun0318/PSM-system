@@ -1,0 +1,673 @@
+/* ==========================================================================
+   PSM Design System — overrides.css
+   Loaded last. Two jobs:
+     1. Dark-mode fixes for colours that page CSS hardcodes and therefore
+        cannot be reached through the legacy token bridge.
+     2. Late-bound component overrides, including the three-state theme
+        toggle icon (keyed on data-theme-pref, not data-theme).
+   Every selector here is anchored on :root[data-theme-pref|data-theme] so it
+   outranks the page stylesheets no matter their source order.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Theme toggle icon states — pref cycles auto → light → dark
+   -------------------------------------------------------------------------- */
+.psm-theme-toggle__btn .psm-icon-sun,
+.psm-theme-toggle__btn .psm-icon-moon,
+.psm-theme-toggle__btn .psm-icon-auto { display: none; }
+
+:root[data-theme-pref="light"] .psm-theme-toggle__btn .psm-icon-sun,
+:root[data-theme-pref="dark"]  .psm-theme-toggle__btn .psm-icon-moon,
+:root[data-theme-pref="auto"]  .psm-theme-toggle__btn .psm-icon-auto { display: block; }
+
+/* Fallback when JS has not run yet: mirror the resolved theme. */
+:root:not([data-theme-pref])[data-theme="light"] .psm-theme-toggle__btn .psm-icon-sun { display: block; }
+:root:not([data-theme-pref])[data-theme="dark"]  .psm-theme-toggle__btn .psm-icon-moon { display: block; }
+
+/* --------------------------------------------------------------------------
+   2. Dark-mode hardcoded-colour fixes
+   -------------------------------------------------------------------------- */
+:root[data-theme="dark"] body {
+  background-color: var(--psm-bg);
+  color: var(--psm-text);
+}
+
+:root[data-theme="dark"] .content-area,
+:root[data-theme="dark"] .main-wrapper {
+  background-color: var(--psm-bg);
+  color: var(--psm-text);
+}
+
+/* Any element that page CSS painted white without a token. */
+:root[data-theme="dark"] .table-card,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .form-card,
+:root[data-theme="dark"] .info-card,
+:root[data-theme="dark"] .upload-card,
+:root[data-theme="dark"] .modal-container,
+:root[data-theme="dark"] .scheduling-table,
+:root[data-theme="dark"] .calendar-container,
+:root[data-theme="dark"] .hall-card,
+:root[data-theme="dark"] .hall-display-card,
+:root[data-theme="dark"] .exam-card,
+:root[data-theme="dark"] .session-inner-card,
+:root[data-theme="dark"] .insights-card,
+:root[data-theme="dark"] .access-card,
+:root[data-theme="dark"] .login-card,
+:root[data-theme="dark"] .welcome-banner {
+  background: var(--psm-surface);
+  border-color: var(--psm-border);
+  color: var(--psm-text);
+}
+
+/* Headings and body copy that were pinned to near-black. */
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] h4,
+:root[data-theme="dark"] h5,
+:root[data-theme="dark"] h6,
+:root[data-theme="dark"] .card-header h3,
+:root[data-theme="dark"] .stat-number,
+:root[data-theme="dark"] .day-number,
+:root[data-theme="dark"] .hall-title,
+:root[data-theme="dark"] .session-course-title {
+  color: var(--psm-text);
+}
+
+:root[data-theme="dark"] td,
+:root[data-theme="dark"] th,
+:root[data-theme="dark"] label,
+:root[data-theme="dark"] p,
+:root[data-theme="dark"] li,
+:root[data-theme="dark"] span:not([class]) { color: inherit; }
+
+/* Dotted / dashed upload and placeholder boxes. */
+:root[data-theme="dark"] .upload-label,
+:root[data-theme="dark"] .upload-card,
+:root[data-theme="dark"] .camera-placeholder {
+  border-color: var(--psm-border-strong);
+  color: var(--psm-text-muted);
+}
+
+/* Search / filter strips that painted themselves white. */
+:root[data-theme="dark"] .filter-bar,
+:root[data-theme="dark"] .action-bar,
+:root[data-theme="dark"] .search-container,
+:root[data-theme="dark"] .dropdown-filters,
+:root[data-theme="dark"] .calendar-controls-wrapper,
+:root[data-theme="dark"] .nav-pills {
+  background-color: transparent;
+  border-color: var(--psm-border);
+}
+
+/* Windows/Chrome force light form controls without color-scheme; already set
+   in tokens.css, this covers self-hosted select arrows drawn with an image. */
+:root[data-theme="dark"] .filter-select,
+:root[data-theme="dark"] .form-input,
+:root[data-theme="dark"] .form-group select {
+  background-color: var(--psm-surface-2);
+  color: var(--psm-text);
+}
+
+/* Notification badge / bell positioning and theme support */
+.bell-btn,
+.topbar .bell-btn {
+  position: relative !important;
+}
+
+.notif-badge,
+.topbar .notif-badge {
+  position: absolute !important;
+  top: -2px !important;
+  right: -2px !important;
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 4px !important;
+  border-radius: 9999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 0.65rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  background-color: var(--psm-danger) !important;
+  color: #fff !important;
+  border: 2px solid var(--psm-surface) !important;
+  pointer-events: none !important;
+  z-index: 5 !important;
+}
+
+:root[data-theme="dark"] .notif-badge {
+  background: var(--psm-danger) !important;
+  color: #fff !important;
+  border-color: var(--psm-bg) !important;
+}
+
+/* Chat/console style outputs and <pre> blocks. */
+:root[data-theme="dark"] pre,
+:root[data-theme="dark"] code,
+:root[data-theme="dark"] .log-output,
+:root[data-theme="dark"] .console-output {
+  background: var(--psm-surface-2);
+  color: var(--psm-text);
+  border-color: var(--psm-border);
+}
+
+/* Face photo / ID image frames look better with a light mat in dark mode. */
+:root[data-theme="dark"] .photo-gallery img,
+:root[data-theme="dark"] .student-photo img {
+  background: #fff;
+}
+
+/* --------------------------------------------------------------------------
+   3. Colours hardcoded in the LEGACY STYLESHEETS (not the pages)
+   --------------------------------------------------------------------------
+   Each rule below answers a specific finding from _baseline/contrast2 — a
+   declaration inside css/*.css that no token bridge can reach. Selectors are
+   scoped to dark except where the defect exists in light mode too.
+   -------------------------------------------------------------------------- */
+
+/* dashboard.css:104 paints .card-header #fafafa, which outranks the .card
+   background and left 1.13:1 headings in dark mode. */
+:root[data-theme="dark"] .card-header {
+  background-color: var(--psm-surface-2);
+  border-bottom-color: var(--psm-border);
+}
+
+/* exam-scheduling.css:8-23 .pill-btn is white/light-grey in every theme. */
+:root[data-theme="dark"] .pill-btn {
+  background: var(--psm-surface-2);
+  border-color: var(--psm-border-strong);
+  color: var(--psm-text-muted);
+}
+:root[data-theme="dark"] .pill-btn.active {
+  background: var(--psm-primary-soft);
+  border-color: var(--psm-primary);
+  color: var(--psm-primary-soft-text);
+}
+
+/* Solid brand fills that carry white text. In dark mode --psm-primary is
+   #3b82f6 (3.68:1 under white); --psm-brand-solid is #2563eb (5.17:1).
+   !important is required because these buttons set the fill in a style=""
+   attribute, which no selector can outrank. */
+:root[data-theme="dark"] a.nav-link.active,
+:root[data-theme="dark"] .btn-add-student,
+:root[data-theme="dark"] .btn.btn-blue,
+:root[data-theme="dark"] .btn-submit-large,
+:root[data-theme="dark"] .btn-create-submit,
+:root[data-theme="dark"] #submitBtn,
+:root[data-theme="dark"] .btn-primary {
+  background-color: var(--psm-brand-solid) !important;
+  border-color: var(--psm-brand-solid) !important;
+  color: #fff !important;
+}
+
+/* The webcam placeholder is a permanently dark surface in BOTH themes, so its
+   label must not follow the (light-mode) muted text token. */
+.camera-placeholder p,
+#cameraPlaceholder p {
+  color: var(--psm-text-on-dark);
+}
+
+/* --------------------------------------------------------------------------
+   4. High-Contrast Contrast Guarantees (Light & Dark Mode)
+   -------------------------------------------------------------------------- */
+/* Ensure badges & pills have crisp, readable text across all pages */
+.section-badge,
+.badge-blue,
+.badge-primary {
+  background: var(--psm-primary-soft) !important;
+  color: var(--psm-primary-soft-text) !important;
+  border: 1px solid var(--psm-primary-ring) !important;
+}
+
+.badge-green,
+.badge-success,
+.status-success {
+  background: var(--psm-success-soft) !important;
+  color: var(--psm-success-text) !important;
+  border: 1px solid var(--psm-success-border) !important;
+}
+
+.badge-warning,
+.status-warning {
+  background: var(--psm-warning-soft) !important;
+  color: var(--psm-warning-text) !important;
+  border: 1px solid var(--psm-warning-border) !important;
+}
+
+.badge-danger,
+.status-danger {
+  background: var(--psm-danger-soft) !important;
+  color: var(--psm-danger-text) !important;
+  border: 1px solid var(--psm-danger-border) !important;
+}
+
+.badge-gray,
+.badge-neutral {
+  background: var(--psm-surface-3) !important;
+  color: var(--psm-text-muted) !important;
+  border: 1px solid var(--psm-border-strong) !important;
+}
+
+/* Student details data values */
+.data-value {
+  color: var(--psm-text) !important;
+}
+
+/* Hall cards and invigilators list text */
+:root[data-theme="dark"] .hall-card strong,
+:root[data-theme="dark"] .hall-title,
+:root[data-theme="dark"] #invigilatorList span,
+:root[data-theme="dark"] #invigilatorList strong,
+:root[data-theme="dark"] .enrolled-info h4 {
+  color: var(--psm-text) !important;
+}
+
+:root[data-theme="dark"] .hall-subtext,
+:root[data-theme="dark"] #invigilatorList .subtext,
+:root[data-theme="dark"] .enrolled-info p {
+  color: var(--psm-text-muted) !important;
+}
+
+/* Select arrow contrast for dark mode */
+:root[data-theme="dark"] .filter-select,
+:root[data-theme="dark"] select.form-input,
+:root[data-theme="dark"] .form-group select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23f4f6ff'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.75rem center !important;
+  background-size: 16px 16px !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  padding-right: 2.25rem !important;
+}
+
+/* FullCalendar event colors in dark mode */
+:root[data-theme="dark"] .fc-event {
+  background-color: var(--psm-surface-2) !important;
+  border-color: var(--psm-border-strong) !important;
+  color: var(--psm-text) !important;
+}
+:root[data-theme="dark"] .fc-event-title,
+:root[data-theme="dark"] .fc-event-time {
+  color: var(--psm-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. Fluid UI Animations & Micro-Interactions
+   -------------------------------------------------------------------------- */
+/* Page content entrance */
+.main-wrapper .content-area {
+  animation: psm-fadeInUp 0.35s cubic-bezier(0, 0, 0.2, 1) both;
+}
+
+/* Card entrance & hover effects */
+.psm-panel,
+.card,
+.table-card,
+.stat-card,
+.psm-nav-card,
+.hall-card,
+.offered-course-card,
+.enrolled-card {
+  transition: transform var(--psm-dur, 200ms) cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow var(--psm-dur, 200ms) cubic-bezier(0.4, 0, 0.2, 1),
+              border-color var(--psm-dur, 200ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.psm-nav-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--psm-shadow-lg);
+}
+
+.stat-card:hover,
+.offered-course-card:hover,
+.enrolled-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--psm-shadow-md);
+}
+
+/* Table row interactive transition */
+.psm-table tbody tr,
+.data-table tbody tr,
+.dashboard-table tbody tr {
+  transition: background-color var(--psm-dur-fast, 120ms) ease;
+}
+
+/* Buttons micro-interactions */
+.psm-btn,
+.btn,
+.btn-primary,
+.btn-blue,
+.btn-submit,
+.btn-enter,
+.btn-quick,
+.btn-action {
+  transition: transform var(--psm-dur-fast, 120ms) cubic-bezier(0.4, 0, 0.2, 1),
+              background var(--psm-dur-fast, 120ms) ease,
+              box-shadow var(--psm-dur-fast, 120ms) ease,
+              border-color var(--psm-dur-fast, 120ms) ease,
+              color var(--psm-dur-fast, 120ms) ease !important;
+}
+
+.psm-btn:hover,
+.btn:hover,
+.btn-submit:hover,
+.btn-enter:hover,
+.btn-quick:hover {
+  transform: translateY(-1px);
+}
+
+.psm-btn:active,
+.btn:active,
+.btn-submit:active,
+.btn-enter:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+/* Live status pulse animation */
+.psm-status--live .psm-status__dot {
+  animation: psm-live-pulse 1.8s infinite cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+@keyframes psm-live-pulse {
+  0% {
+    transform: scale(0.9);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  }
+  70% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 7px rgba(239, 68, 68, 0);
+  }
+  100% {
+    transform: scale(0.9);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+/* Smooth page entrance keyframes */
+@keyframes psm-fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes psm-modal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Topbar notification bell hover ring */
+.bell-btn:hover svg {
+  animation: psm-bell-ring 0.6s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes psm-bell-ring {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-14deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+
+/* Theme toggle button spin */
+.psm-theme-toggle__btn:hover svg {
+  transform: rotate(20deg) scale(1.08);
+  transition: transform var(--psm-dur, 200ms) cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+/* Login card entrance animation */
+.login-card {
+  animation: psm-modal-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* --------------------------------------------------------------------------
+   7. Sidebar Navigation Light & Dark Mode Contrast Guarantees
+   -------------------------------------------------------------------------- */
+.sidebar .nav-link {
+  transition: background-color var(--psm-dur-fast, 120ms) var(--psm-ease),
+              color var(--psm-dur-fast, 120ms) var(--psm-ease),
+              transform var(--psm-dur-fast, 120ms) var(--psm-ease),
+              border-color var(--psm-dur-fast, 120ms) var(--psm-ease) !important;
+}
+
+/* Light Theme Sidebar Hover: ensure text is deep, vibrant, and razor-sharp against the light hover tint */
+:root[data-theme="light"] .sidebar .nav-link:hover,
+:root:not([data-theme="dark"]) .sidebar .nav-link:hover {
+  background-color: rgba(102, 86, 217, 0.09) !important;
+  color: #5444c9 !important; /* Deep violet-indigo: 5.8:1 contrast ratio against hover background */
+  transform: translateX(2px);
+}
+
+:root[data-theme="light"] .sidebar .nav-link:hover .psm-nav-icon,
+:root:not([data-theme="dark"]) .sidebar .nav-link:hover .psm-nav-icon {
+  color: #5444c9 !important;
+  opacity: 1 !important;
+  transform: scale(1.08);
+}
+
+/* Light Theme Active State and Active Hover */
+:root[data-theme="light"] .sidebar .nav-link.active,
+:root:not([data-theme="dark"]) .sidebar .nav-link.active {
+  background-color: rgba(102, 86, 217, 0.12) !important;
+  border-color: rgba(102, 86, 217, 0.35) !important;
+  color: #4435b5 !important; /* 7.2:1 contrast ratio */
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .sidebar .nav-link.active:hover,
+:root:not([data-theme="dark"]) .sidebar .nav-link.active:hover {
+  background-color: rgba(102, 86, 217, 0.18) !important;
+  color: #372a9e !important;
+}
+
+/* Dark Theme Sidebar Hover */
+:root[data-theme="dark"] .sidebar .nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #a396ff !important; /* 7.8:1 contrast on dark sidebar */
+  transform: translateX(2px);
+}
+
+:root[data-theme="dark"] .sidebar .nav-link:hover .psm-nav-icon {
+  color: #a396ff !important;
+  opacity: 1 !important;
+  transform: scale(1.08);
+}
+
+/* --------------------------------------------------------------------------
+   8. Course Management & Table Typography
+   -------------------------------------------------------------------------- */
+.course-row .course-code {
+  font-family: var(--psm-font);
+  font-weight: 600;
+  color: var(--psm-primary);
+  letter-spacing: 0.02em;
+}
+
+.course-row .course-name {
+  font-family: var(--psm-font);
+  font-weight: 500;
+  color: var(--psm-text);
+}
+
+.action-buttons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--psm-sp-2, 0.5rem);
+}
+
+/* --------------------------------------------------------------------------
+   9. Automation Settings & Sibling Panel Alignment
+   -------------------------------------------------------------------------- */
+.psm-u-row > .psm-panel,
+.psm-row > .psm-panel {
+  margin-top: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   10. Unified Search Bar UI System-Wide (Matches course-management.php)
+   -------------------------------------------------------------------------- */
+.psm-search {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  min-width: 320px;
+  max-width: 440px;
+  width: 100%;
+}
+
+.psm-search--block {
+  display: flex !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-bottom: var(--psm-sp-4, 1rem) !important;
+}
+
+.psm-search .psm-icon {
+  position: absolute !important;
+  left: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 18px !important;
+  height: 18px !important;
+  color: var(--psm-text-subtle) !important;
+  pointer-events: none !important;
+  flex-shrink: 0 !important;
+  z-index: 1;
+}
+
+.psm-search .psm-input {
+  width: 100% !important;
+  height: 40px !important;
+  padding: 0.55rem 1rem 0.55rem 2.45rem !important;
+  border: 1px solid var(--psm-border-strong) !important;
+  border-radius: var(--psm-r-md, 0.5rem) !important;
+  font-family: inherit !important;
+  font-size: 0.95rem !important;
+  background: var(--psm-surface) !important;
+  color: var(--psm-text) !important;
+  box-sizing: border-box !important;
+  transition: border-color var(--psm-dur-fast) var(--psm-ease), box-shadow var(--psm-dur-fast) var(--psm-ease) !important;
+}
+
+.psm-search .psm-input:focus {
+  border-color: var(--psm-primary) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--psm-primary-ring, rgba(37, 99, 235, 0.15)) !important;
+}
+
+@media (max-width: 640px) {
+  .psm-search {
+    min-width: 100% !important;
+    width: 100% !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   11. Attendance Logging Typography Standardization
+   -------------------------------------------------------------------------- */
+#attendanceTable th {
+  font-family: var(--psm-font);
+  font-weight: 600;
+  font-size: var(--psm-fs-xs, 0.75rem);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--psm-text-muted);
+}
+
+#attendanceTable td {
+  font-family: var(--psm-font);
+  font-size: var(--psm-fs-sm, 0.875rem);
+  vertical-align: middle;
+}
+
+#attendanceTable .record-name {
+  font-family: var(--psm-font);
+  font-weight: 600;
+  color: var(--psm-text);
+  font-size: var(--psm-fs-sm, 0.875rem);
+}
+
+#attendanceTable .record-matric {
+  font-family: var(--psm-font) !important;
+  font-size: var(--psm-fs-sm, 0.875rem);
+  color: var(--psm-text-muted);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+#attendanceTable .record-exam {
+  font-family: var(--psm-font);
+  font-size: var(--psm-fs-sm, 0.875rem);
+}
+
+#attendanceTable .record-exam-code {
+  font-family: var(--psm-font);
+  font-weight: 600;
+  color: var(--psm-primary);
+  font-size: var(--psm-fs-sm, 0.875rem);
+  display: block;
+  line-height: 1.3;
+}
+
+#attendanceTable .record-exam-name {
+  font-family: var(--psm-font);
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: var(--psm-text-muted);
+  display: block;
+  margin-top: 1px;
+  line-height: 1.25;
+}
+
+#attendanceTable .record-time {
+  font-family: var(--psm-font);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--psm-fs-sm, 0.875rem);
+  color: var(--psm-text);
+  font-weight: 500;
+}
+
+/* --------------------------------------------------------------------------
+   12. Dialog & Toast Z-Index Layer Precedence
+   -------------------------------------------------------------------------- */
+.psm-dialog-backdrop {
+  z-index: 100000 !important;
+}
+
+.psm-toast-region {
+  z-index: 100100 !important;
+}
+
+/* --------------------------------------------------------------------------
+   13. Global Visibility & Empty State Guarantees
+   -------------------------------------------------------------------------- */
+.hidden,
+[hidden],
+.psm-empty.hidden,
+#noResults.hidden {
+  display: none !important;
+}
+
+.psm-select-list__empty {
+  display: none;
+}
+
+
+

@@ -1,0 +1,326 @@
+/* ==========================================================================
+   PSM Design System - Exam Attendance — tokens.css
+   --------------------------------------------------------------------------
+   Loaded via css/psm/psm.css on every page.
+
+   Two jobs:
+     1. Define the --psm-* design tokens for Exam Attendance System
+        (Apple-inspired glassmorphism, ambient gradients, violet/cyan palette).
+     2. Re-point the LEGACY tokens declared by css/layout.css and css/login.css
+        so every existing page follows the theme without being rewritten.
+
+   Theming contract:
+     <html data-theme="light|dark"> is set by js/psm/theme.js before paint.
+     Dark overrides use `:root[data-theme="dark"]` (specificity 0,2,0) so they
+     beat any `:root { ... }` block declared in a page stylesheet regardless of
+     source order.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. LIGHT THEME (Theme Light)
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  /* -- brand & accents --------------------------------------------------- */
+  --psm-primary:            #6656d9;
+  --psm-primary-hover:      #5444c9;
+  --psm-primary-active:     #4435b5;
+  --psm-primary-soft:       rgba(102, 86, 217, 0.12);
+  --psm-primary-soft-text:  #6656d9;
+  --psm-primary-ring:       rgba(102, 86, 217, 0.35);
+  --psm-brand-solid:        #6656d9;
+  --psm-secondary:          #168eae;
+  --psm-accent:             #6656d9;
+  --psm-accent-2:           #168eae;
+
+  /* -- status ----------------------------------------------------------- */
+  --psm-success:            #12a377;
+  --psm-success-soft:       rgba(18, 163, 119, 0.12);
+  --psm-success-text:       #0d7e5b;
+  --psm-success-border:     rgba(18, 163, 119, 0.28);
+
+  --psm-warning:            #b9761a;
+  --psm-warning-soft:       rgba(185, 118, 26, 0.12);
+  --psm-warning-text:       #91570d;
+  --psm-warning-border:     rgba(185, 118, 26, 0.28);
+
+  --psm-danger:             #c93653;
+  --psm-danger-soft:        rgba(201, 54, 83, 0.12);
+  --psm-danger-text:        #b32b47;
+  --psm-danger-border:      rgba(201, 54, 83, 0.28);
+
+  --psm-info:               #168eae;
+  --psm-info-soft:          rgba(22, 142, 174, 0.12);
+  --psm-info-text:          #0e6e87;
+  --psm-info-border:        rgba(22, 142, 174, 0.28);
+
+  --psm-violet-soft:        rgba(102, 86, 217, 0.12);
+  --psm-violet-text:        #6656d9;
+  --psm-violet-border:      rgba(102, 86, 217, 0.28);
+
+  --psm-neutral-soft:       rgba(32, 36, 58, 0.06);
+  --psm-neutral-text:       #5f6f86;
+  --psm-neutral-border:     #e1e5f0;
+
+  /* -- surfaces --------------------------------------------------------- */
+  --psm-bg:                 #f2f4fc;
+  --psm-bg-subtle:          #e9edf9;
+  --psm-bg-3:               #dfe5f5;
+  --psm-surface:            rgba(255, 255, 255, 0.82);
+  --psm-surface-2:          rgba(255, 255, 255, 0.92);
+  --psm-surface-3:          #ffffff;
+  --psm-surface-solid:      #ffffff;
+  --psm-surface-inset:      rgba(240, 243, 252, 0.90);
+  --psm-surface-glass:      rgba(255, 255, 255, 0.82);
+  --psm-overlay:            rgba(32, 36, 58, 0.45);
+
+  /* -- text ------------------------------------------------------------- */
+  --psm-text:               #20243a;
+  --psm-text-muted:         #596579;
+  --psm-text-subtle:        #5f6f86;
+  --psm-text-on-brand:      #ffffff;
+  --psm-text-on-dark:       #f4f6ff;
+
+  /* -- lines & borders -------------------------------------------------- */
+  --psm-border:             #e1e5f0;
+  --psm-border-strong:      #ccd3e4;
+  --psm-border-subtle:      #eaedf6;
+  --psm-divider:            #eaedf6;
+
+  /* -- sidebar ---------------------------------------------------------- */
+  --psm-sidebar-bg:         rgba(255, 255, 255, 0.82);
+  --psm-sidebar-bg-2:       rgba(240, 243, 252, 0.90);
+  --psm-sidebar-border:     #e1e5f0;
+  --psm-sidebar-hover:      rgba(102, 86, 217, 0.08);
+  --psm-sidebar-active:     rgba(102, 86, 217, 0.14);
+  --psm-sidebar-text:       #20243a;
+  --psm-sidebar-text-dim:   #596579;
+
+  /* -- ambient gradients (Ambient Gradients) --------------------------------- */
+  --psm-ambient-1:          rgba(139, 124, 255, 0.34);
+  --psm-ambient-2:          rgba(22, 142, 174, 0.20);
+  --psm-ambient-3:          rgba(150, 140, 255, 0.26);
+  --psm-ambient-4:          rgba(22, 142, 174, 0.14);
+
+  /* -- glassmorphism properties ----------------------------------------- */
+  --psm-blur-panel:         20px;
+  --psm-blur-strong:        32px;
+  --psm-saturate:           140%;
+  --psm-shadow-glass:       0 16px 40px -26px rgba(32, 36, 58, 0.30);
+  --psm-inner-highlight:    inset 0 1px 0 rgba(255, 255, 255, 0.90);
+
+  /* -- typography ------------------------------------------------------- */
+  --psm-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
+              "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --psm-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
+                   Consolas, monospace;
+  --psm-fs-xs:   .75rem;    /* 12px */
+  --psm-fs-sm:   .8125rem;  /* 13px */
+  --psm-fs-base: .875rem;   /* 14px */
+  --psm-fs-md:   .9375rem;  /* 15px */
+  --psm-fs-lg:   1.0625rem; /* 17px */
+  --psm-fs-xl:   1.25rem;   /* 20px */
+  --psm-fs-2xl:  1.5rem;    /* 24px */
+  --psm-fs-3xl:  1.875rem;  /* 30px */
+
+  /* -- space ------------------------------------------------------------ */
+  --psm-sp-1: 4px;   --psm-sp-2: 8px;   --psm-sp-3: 12px;  --psm-sp-4: 16px;
+  --psm-sp-5: 20px;  --psm-sp-6: 24px;  --psm-sp-8: 32px;  --psm-sp-10: 40px;
+  --psm-sp-12: 48px;
+
+  /* -- radius ----------------------------------------------------------- */
+  --psm-r-xs: 6px;  --psm-r-sm: 8px;  --psm-r-md: 12px;
+  --psm-r-lg: 16px; --psm-r-xl: 22px; --psm-r-pill: 999px;
+
+  /* -- shadow ----------------------------------------------------------- */
+  --psm-shadow-xs: 0 1px 2px rgba(32, 36, 58, 0.05);
+  --psm-shadow-sm: 0 1px 3px rgba(32, 36, 58, 0.08), 0 1px 2px rgba(32, 36, 58, 0.04);
+  --psm-shadow-md: 0 4px 12px rgba(32, 36, 58, 0.08), 0 2px 4px rgba(32, 36, 58, 0.04);
+  --psm-shadow-lg: 0 12px 28px rgba(32, 36, 58, 0.12), 0 4px 10px rgba(32, 36, 58, 0.06);
+  --psm-shadow-xl: 0 24px 56px rgba(32, 36, 58, 0.20);
+
+  /* -- motion ----------------------------------------------------------- */
+  --psm-ease: cubic-bezier(.4, 0, .2, 1);
+  --psm-dur-fast: 120ms;
+  --psm-dur: 180ms;
+  --psm-dur-slow: 280ms;
+
+  /* -- layout ----------------------------------------------------------- */
+  --psm-sidebar-w: 260px;
+  --psm-topbar-h: 64px;
+  --psm-content-max: 1440px;
+
+  /* -- layers ----------------------------------------------------------- */
+  --psm-z-sticky: 20;
+  --psm-z-sidebar: 40;
+  --psm-z-backdrop: 45;
+  --psm-z-topbar: 50;
+  --psm-z-dialog: 100000;
+  --psm-z-toast: 100100;
+
+  /* -- focus ------------------------------------------------------------ */
+  --psm-focus-ring: 0 0 0 3px var(--psm-primary-ring);
+
+  /* ======================================================================
+     2. LEGACY TOKEN BRIDGE
+     ====================================================================== */
+  --bg-main:            var(--psm-bg);
+  --bg-white:           var(--psm-surface);
+  --sidebar-bg:         var(--psm-sidebar-bg);
+  --sidebar-border:     var(--psm-sidebar-border);
+  --sidebar-hover:      var(--psm-sidebar-hover);
+  --border-light:       var(--psm-border);
+  --text-dark:          var(--psm-text);
+  --text-muted:         var(--psm-text-muted);
+  --text-white:         var(--psm-text-on-brand);
+  --text-gray-light:    var(--psm-text-subtle);
+  --primary-blue:       var(--psm-primary);
+  --primary-blue-hover: var(--psm-primary-hover);
+  --pill-blue-bg:       var(--psm-primary-soft);
+  --pill-blue-text:     var(--psm-primary-soft-text);
+  --pill-blue-border:   var(--psm-primary-ring);
+  --danger-red:         var(--psm-danger);
+
+  /* login.css legacy names */
+  --bg-color:      var(--psm-bg);
+  --card-bg:       var(--psm-surface);
+  --text-main:     var(--psm-text);
+  --input-border:  var(--psm-border-strong);
+  --primary-color: var(--psm-primary);
+  --primary-hover: var(--psm-primary-hover);
+  --error-bg:      var(--psm-danger-soft);
+  --error-text:    var(--psm-danger-text);
+  --error-border:  var(--psm-danger-border);
+
+  /* convenience aliases */
+  --psm-bg-card:      var(--psm-surface);
+  --psm-text-primary: var(--psm-text);
+  --psm-primary-blue: var(--psm-primary);
+}
+
+/* --------------------------------------------------------------------------
+   3. DARK THEME (Theme Dark)
+   -------------------------------------------------------------------------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* -- brand & accents --------------------------------------------------- */
+  --psm-primary:            #8b7cff;
+  --psm-primary-hover:      #a396ff;
+  --psm-primary-active:     #7462fa;
+  --psm-primary-soft:       rgba(139, 124, 255, 0.18);
+  --psm-primary-soft-text:  #c4b5fd;
+  --psm-primary-ring:       rgba(139, 124, 255, 0.45);
+  --psm-brand-solid:        #6654f1;
+  --psm-secondary:          #67ddf5;
+  --psm-accent:             #8b7cff;
+  --psm-accent-2:           #67ddf5;
+
+  /* -- status ----------------------------------------------------------- */
+  --psm-success:            #43d9a3;
+  --psm-success-soft:       rgba(67, 217, 163, 0.16);
+  --psm-success-text:       #86efac;
+  --psm-success-border:     rgba(67, 217, 163, 0.32);
+
+  --psm-warning:            #ffc66d;
+  --psm-warning-soft:       rgba(255, 198, 109, 0.16);
+  --psm-warning-text:       #fcd34d;
+  --psm-warning-border:     rgba(255, 198, 109, 0.32);
+
+  --psm-danger:             #ff7185;
+  --psm-danger-soft:        rgba(255, 113, 133, 0.16);
+  --psm-danger-text:        #fca5a5;
+  --psm-danger-border:      rgba(255, 113, 133, 0.32);
+
+  --psm-info:               #67ddf5;
+  --psm-info-soft:          rgba(103, 221, 245, 0.16);
+  --psm-info-text:          #a5f3fc;
+  --psm-info-border:        rgba(103, 221, 245, 0.32);
+
+  --psm-violet-soft:        rgba(139, 124, 255, 0.18);
+  --psm-violet-text:        #c4b5fd;
+  --psm-violet-border:      rgba(139, 124, 255, 0.34);
+
+  --psm-neutral-soft:       rgba(255, 255, 255, 0.08);
+  --psm-neutral-text:       #a5aec4;
+  --psm-neutral-border:     rgba(255, 255, 255, 0.14);
+
+  /* -- surfaces --------------------------------------------------------- */
+  --psm-bg:                 #0b1020;
+  --psm-bg-subtle:          #11182a;
+  --psm-bg-3:               #161f36;
+  --psm-surface:            rgba(255, 255, 255, 0.08);
+  --psm-surface-2:          rgba(255, 255, 255, 0.12);
+  --psm-surface-3:          rgba(255, 255, 255, 0.16);
+  --psm-surface-solid:      #141c30;
+  --psm-surface-inset:      rgba(9, 13, 26, 0.55);
+  --psm-surface-glass:      rgba(255, 255, 255, 0.08);
+  --psm-overlay:            rgba(5, 8, 18, 0.65);
+
+  /* -- text ------------------------------------------------------------- */
+  --psm-text:               #f4f6ff;
+  --psm-text-muted:         #a5aec4;
+  --psm-text-subtle:        #8b9cb6;
+  --psm-text-on-brand:      #ffffff;
+  --psm-text-on-dark:       #f4f6ff;
+
+  /* -- lines & borders -------------------------------------------------- */
+  --psm-border:             rgba(255, 255, 255, 0.14);
+  --psm-border-strong:      rgba(255, 255, 255, 0.22);
+  --psm-border-subtle:      rgba(255, 255, 255, 0.08);
+  --psm-divider:            rgba(255, 255, 255, 0.08);
+
+  /* -- sidebar ---------------------------------------------------------- */
+  --psm-sidebar-bg:         rgba(13, 18, 34, 0.75);
+  --psm-sidebar-bg-2:       rgba(18, 25, 46, 0.85);
+  --psm-sidebar-border:     rgba(255, 255, 255, 0.12);
+  --psm-sidebar-hover:      rgba(255, 255, 255, 0.08);
+  --psm-sidebar-active:     rgba(139, 124, 255, 0.22);
+  --psm-sidebar-text:       #f4f6ff;
+  --psm-sidebar-text-dim:   #a5aec4;
+
+  /* -- ambient gradients (Ambient Gradients) --------------------------------- */
+  --psm-ambient-1:          rgba(139, 124, 255, 0.42);
+  --psm-ambient-2:          rgba(103, 221, 245, 0.30);
+  --psm-ambient-3:          rgba(84, 76, 214, 0.34);
+  --psm-ambient-4:          rgba(103, 221, 245, 0.18);
+
+  /* -- glassmorphism properties ----------------------------------------- */
+  --psm-blur-panel:         20px;
+  --psm-blur-strong:        32px;
+  --psm-saturate:           140%;
+  --psm-shadow-glass:       0 18px 44px -26px rgba(3, 6, 16, 0.95);
+  --psm-inner-highlight:    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+  /* -- shadow ----------------------------------------------------------- */
+  --psm-shadow-xs: 0 1px 2px rgba(0, 0, 0, .40);
+  --psm-shadow-sm: 0 1px 3px rgba(0, 0, 0, .48), 0 1px 2px rgba(0, 0, 0, .30);
+  --psm-shadow-md: 0 4px 14px rgba(0, 0, 0, .48), 0 2px 4px rgba(0, 0, 0, .32);
+  --psm-shadow-lg: 0 14px 34px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .38);
+  --psm-shadow-xl: 0 28px 64px rgba(0, 0, 0, .62);
+
+  --pill-blue-border: rgba(139, 124, 255, 0.35);
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --psm-dur-fast: 1ms;
+    --psm-dur: 1ms;
+    --psm-dur-slow: 1ms;
+  }
+}
+
+/* Reduced transparency preference */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --psm-blur-panel: 0px;
+    --psm-blur-strong: 0px;
+  }
+  :root, :root[data-theme="dark"] {
+    --psm-surface: var(--psm-surface-solid);
+    --psm-surface-glass: var(--psm-surface-solid);
+    --psm-sidebar-bg: var(--psm-surface-solid);
+  }
+}

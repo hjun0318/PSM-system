@@ -1,24 +1,24 @@
 /* --- Global Reset & Variables --- */
 :root {
-    --bg-main: #f8fafc;
-    --bg-white: #ffffff;
-    --sidebar-bg: #111827;
-    --sidebar-border: #1f2937;
-    --sidebar-hover: #1f2937;
-    --border-light: #e5e7eb;
+    --bg-main: var(--psm-bg, #f8fafc);
+    --bg-white: var(--psm-surface, #ffffff);
+    --sidebar-bg: var(--psm-sidebar-bg, #111827);
+    --sidebar-border: var(--psm-sidebar-border, #1f2937);
+    --sidebar-hover: var(--psm-sidebar-hover, #1f2937);
+    --border-light: var(--psm-border, #e5e7eb);
     
-    --text-dark: #111827;
-    --text-muted: #4b5563;
-    --text-white: #ffffff;
-    --text-gray-light: #9ca3af;
+    --text-dark: var(--psm-text, #111827);
+    --text-muted: var(--psm-text-muted, #4b5563);
+    --text-white: var(--psm-text-on-brand, #ffffff);
+    --text-gray-light: var(--psm-text-subtle, #9ca3af);
     
-    --primary-blue: #2563eb;
-    --primary-blue-hover: #1d4ed8;
-    --pill-blue-bg: #eff6ff;
-    --pill-blue-text: #2563eb;
-    --pill-blue-border: #bfdbfe;
+    --primary-blue: var(--psm-primary, #6656d9);
+    --primary-blue-hover: var(--psm-primary-hover, #5444c9);
+    --pill-blue-bg: var(--psm-primary-soft, #eff6ff);
+    --pill-blue-text: var(--psm-primary-soft-text, #6656d9);
+    --pill-blue-border: var(--psm-primary-ring, #bfdbfe);
     
-    --danger-red: #ef4444;
+    --danger-red: var(--psm-danger, #ef4444);
 }
 
 * {
@@ -90,7 +90,7 @@ button {
 .sidebar-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: 1rem 1.25rem;
     border-bottom: 1px solid var(--sidebar-border);
 }
@@ -191,6 +191,7 @@ button {
 }
 
 .bell-btn {
+    position: relative;
     color: var(--text-muted);
 }
 
@@ -224,14 +225,21 @@ button {
 
 .notif-badge {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    background-color: #dc2626;
+    top: -2px;
+    right: -2px;
+    background-color: var(--psm-danger);
     color: white;
     font-size: 0.65rem;
     font-weight: 700;
-    padding: 2px 6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
     border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     line-height: 1;
     border: 2px solid var(--bg-white);
+    pointer-events: none;
+    z-index: 5;
 }

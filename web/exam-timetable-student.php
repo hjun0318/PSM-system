@@ -9,10 +9,13 @@
     $has_section_col = mysqli_num_rows($column_check) > 0;
 
     // Fetch real data from the database, including the seat number and course section
-    if ($has_section_col) {$query = "SELECT es.*, c.course_name, s.matric_id, eh.location, cs.section_code, seat.seat_number
+    if ($has_section_col) {
+        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, 
+                         COALESCE(cs.section_code, (SELECT cs2.section_code FROM course_section cs2 WHERE cs2.course_code = es.course_code LIMIT 1), '01') as section_code, 
+                         seat.seat_number
                   FROM exam_session es 
                   JOIN course c ON es.course_code = c.course_code
-                  JOIN registered_course rc ON c.course_code = rc.course_code
+                  JOIN registered_course rc ON c.course_code = rc.course_code AND rc.matric_id = '$matric_id'
                   JOIN student s ON s.matric_id = rc.matric_id
                   LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
                   LEFT JOIN course_section cs ON rc.section_id = cs.section_id
@@ -20,10 +23,12 @@
                   WHERE s.matric_id = '$matric_id'
                   ORDER BY es.exam_date ASC, es.start_time ASC";
     } else {
-        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, NULL as section_code, seat.seat_number
+        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, 
+                         (SELECT cs2.section_code FROM course_section cs2 WHERE cs2.course_code = es.course_code LIMIT 1) as section_code, 
+                         seat.seat_number
                   FROM exam_session es 
                   JOIN course c ON es.course_code = c.course_code
-                  JOIN registered_course rc ON c.course_code = rc.course_code
+                  JOIN registered_course rc ON c.course_code = rc.course_code AND rc.matric_id = '$matric_id'
                   JOIN student s ON s.matric_id = rc.matric_id
                   LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
                   LEFT JOIN exam_seat seat ON es.session_id = seat.session_id AND seat.matric_id = s.matric_id
@@ -40,7 +45,9 @@
             $exams[] =$row;
             
             // Format for FullCalendar
-            if (!empty($row['session_id'])) {$calendar_events[] = [
+            if (!empty($row['session_id'])) {
+                $sec_label = !empty($row['section_code']) ? 'Sec ' . str_pad($row['section_code'], 2, '0', STR_PAD_LEFT) : 'Sec 01';
+                $calendar_events[] = [
                     'id' => $row['session_id'],
                     'title' => $row['course_code'],
                     'start' => $row['exam_date'] . 'T' .$row['start_time'],
@@ -52,7 +59,7 @@
                         'course_code' => $row['course_code'],
                         'course_name' => $row['course_name'],
                         'hall' => $row['location'] ?$row['location'] : 'Unassigned',
-                        'section' => $row['section_code'] ? 'Sec ' .$row['section_code'] : 'N/A',
+                        'section' => $sec_label,
                         'seat' => $row['seat_number'] ?$row['seat_number'] : 'Unassigned'
                     ]
                 ];
@@ -65,6 +72,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exam Timetable - Face Recognition Attendance</title>
@@ -82,10 +90,10 @@
             display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-light); padding-bottom: 1rem;
         }
         .pill-btn {
-            background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; padding: 0.5rem 1.25rem; border-radius: 9999px; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+            background: var(--psm-surface-3); color: var(--psm-text-muted); border: 1px solid var(--psm-border-strong); padding: 0.5rem 1.25rem; border-radius: 9999px; font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
         }
-        .pill-btn:hover { background: #e5e7eb; }
-        .pill-btn.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+        .pill-btn:hover { background: var(--psm-border); }
+        .pill-btn.active { background: var(--psm-primary); color: #ffffff; border-color: var(--psm-primary); }
 
         .tab-content { display: none; }
         .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
@@ -93,10 +101,10 @@
         @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
         .cal-toggle-btn {
-            background: transparent; border: none; padding: 0.5rem 0.75rem; color: #6b7280; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s;
+            background: transparent; border: none; padding: 0.5rem 0.75rem; color: var(--psm-text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s;
         }
-        .cal-toggle-btn:hover { background: #f3f4f6; color: #111827; }
-        .cal-toggle-btn.active { background: #f3f4f6; color: #2563eb; }
+        .cal-toggle-btn:hover { background: var(--psm-surface-3); color: var(--psm-text); }
+        .cal-toggle-btn.active { background: var(--psm-surface-3); color: var(--psm-primary); }
 
         /* Modern Exam Card Layout */
         .exam-cards-grid {
@@ -105,8 +113,8 @@
             gap: 1.5rem;
         }
         .exam-card-modern {
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
+            background: var(--psm-surface);
+            border: 1px solid var(--psm-border);
             border-radius: 1rem;
             padding: 1.5rem;
             display: flex;
@@ -127,18 +135,18 @@
         .exam-course-code {
             font-size: 1.25rem;
             font-weight: 700;
-            color: #111827;
+            color: var(--psm-text);
             margin: 0;
         }
         .exam-course-name {
             font-size: 1rem;
-            color: #4b5563;
+            color: var(--psm-text-muted);
             margin: 0;
         }
         .exam-course-section {
             font-size: 0.85rem;
             font-weight: 600;
-            color: #2563eb;
+            color: var(--psm-primary);
             text-transform: uppercase;
             margin-top: 0.25rem;
         }
@@ -150,12 +158,12 @@
             text-transform: uppercase;
             border: 1px solid transparent;
         }
-        .badge-gray { background-color: #f3f4f6; color: #4b5563; border-color: #d1d5db; }
-        .badge-green { background-color: #dcfce7; color: #166534; border-color: #bbf7d0; }
-        .badge-blue { background-color: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+        .badge-gray { background-color: var(--psm-surface-3); color: var(--psm-text-muted); border-color: var(--psm-border-strong); }
+        .badge-green { background-color: var(--psm-success-soft); color: var(--psm-success-text); border-color: var(--psm-success-border); }
+        .badge-blue { background-color: var(--psm-primary-soft); color: var(--psm-primary-soft-text); border-color: var(--psm-primary-ring); }
 
         .exam-details-box {
-            background-color: #f9fafb;
+            background-color: var(--psm-surface-2);
             border-radius: 0.75rem;
             padding: 1.25rem;
             display: flex;
@@ -166,11 +174,11 @@
             display: flex;
             align-items: center;
             gap: 0.75rem;
-            color: #111827;
+            color: var(--psm-text);
             font-size: 0.95rem;
         }
         .exam-detail-icon {
-            color: #6b7280;
+            color: var(--psm-text-muted);
             width: 1.15rem;
             height: 1.15rem;
             flex-shrink: 0;
@@ -180,8 +188,8 @@
             justify-content: flex-end;
         }
         .btn-action-pill {
-            background-color: #d1d5db;
-            color: #374151;
+            background-color: var(--psm-border-strong);
+            color: var(--psm-text);
             padding: 0.5rem 1.25rem;
             border-radius: 9999px;
             font-weight: 600;
@@ -192,9 +200,10 @@
             text-decoration: none;
             display: inline-block;
         }
-        .btn-action-pill.active-btn:hover { background-color: #9ca3af; }
+        .btn-action-pill.active-btn:hover { background-color: var(--psm-text-subtle); }
         .btn-action-pill.disabled-btn { opacity: 0.5; cursor: not-allowed; }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -216,8 +225,8 @@
                 </div>
                 
                 <!-- Calendar View Toggles -->
-                <div id="calendarViewToggles" style="display: none; background: #ffffff; border: 1px solid #d1d5db; border-radius: 0.5rem; overflow: hidden;">
-                    <button class="cal-toggle-btn active" id="btnGrid" onclick="changeCalView('dayGridMonth', this)" title="Grid View" style="border-right: 1px solid #d1d5db;">
+                <div id="calendarViewToggles" style="display: none; background: var(--psm-surface); border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; overflow: hidden;">
+                    <button class="cal-toggle-btn active" id="btnGrid" onclick="changeCalView('dayGridMonth', this)" title="Grid View" style="border-right: 1px solid var(--psm-border-strong);">
                         <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </button>
                     <button class="cal-toggle-btn" id="btnList" onclick="changeCalView('listMonth', this)" title="List View">
@@ -253,8 +262,8 @@
                                     <div class="exam-course-info">
                                         <h2 class="exam-course-code"><?= htmlspecialchars($exam['course_code']) ?></h2>
                                         <p class="exam-course-name"><?= htmlspecialchars($exam['course_name']) ?></p>
-                                        <span class="exam-course-section">
-                                            <?= $exam['section_code'] ? 'SEC ' . htmlspecialchars($exam['section_code']) : 'NO SECTION' ?>
+                                        <span class="exam-course-section" style="display: inline-block; background: var(--psm-primary-soft); color: var(--psm-primary); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.78rem; border: 1px solid var(--psm-primary-ring); margin-top: 0.4rem;">
+                                            Section <?= htmlspecialchars(!empty($exam['section_code']) ? str_pad($exam['section_code'], 2, '0', STR_PAD_LEFT) : '01') ?>
                                         </span>
                                     </div>
                                     <span class="exam-status-badge <?= $badge_class ?>"><?= $badge_text ?></span>
@@ -290,7 +299,7 @@
                         <?php endforeach; ?>
                     </div>
                 <?php else: ?>
-                    <div style="padding: 3rem; text-align: center; background: #ffffff; border-radius: 1rem; border: 1px dashed #d1d5db; color: #6b7280;">
+                    <div style="padding: 3rem; text-align: center; background: var(--psm-surface); border-radius: 1rem; border: 1px dashed var(--psm-border-strong); color: var(--psm-text-muted);">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="48" height="48" style="margin: 0 auto 1rem auto; opacity: 0.5;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                         <p style="font-size: 1.1rem; font-weight: 500;">No exams scheduled yet.</p>
                     </div>
@@ -345,7 +354,7 @@
                             <input type="month" 
                                    value="${year}-${month}" 
                                    onchange="calendar.gotoDate(this.value)" 
-                                   style="border: none; font-size: 1.25rem; font-weight: 700; color: #111827; background: transparent; cursor: pointer; outline: none; text-align: center; font-family: inherit;">
+                                   style="border: none; font-size: 1.25rem; font-weight: 700; color: var(--psm-text); background: transparent; cursor: pointer; outline: none; text-align: center; font-family: inherit;">
                         `;
                     }
                 },
@@ -358,22 +367,22 @@
                         const html = `
                             <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                                 <div>
-                                    <strong style="font-size: 1.05rem; color: #111827;">
+                                    <strong style="font-size: 1.05rem; color: var(--psm-text);">
                                         ${props.course_code} ${props.course_name}
-                                        <span style="font-size: 0.75rem; color: #2563eb; background: #eff6ff; padding: 2px 6px; border-radius: 4px; margin-left: 6px; border: 1px solid #bfdbfe; vertical-align: middle;">${props.section}</span>
+                                        <span style="font-size: 0.75rem; color: var(--psm-primary); background: var(--psm-primary-soft); padding: 2px 6px; border-radius: 4px; margin-left: 6px; border: 1px solid var(--psm-primary-soft); vertical-align: middle;">${props.section}</span>
                                     </strong>
-                                    <div style="color: #6b7280; font-size: 0.85rem; margin-top: 0.25rem; display: flex; align-items: center; gap: 0.25rem;">
+                                    <div style="color: var(--psm-text-muted); font-size: 0.85rem; margin-top: 0.25rem; display: flex; align-items: center; gap: 0.25rem;">
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                         ${timeString}
                                     </div>
                                 </div>
                                 <div style="text-align: right;">
-                                    <div style="font-weight: 600; color: #1e3a8a; display: flex; align-items: center; gap: 0.25rem; background: #eff6ff; padding: 0.4rem 0.8rem; border-radius: 99px; border: 1px solid #bfdbfe; margin-bottom: 0.35rem; width: max-content; margin-left: auto;">
+                                    <div style="font-weight: 600; color: var(--psm-primary-active); display: flex; align-items: center; gap: 0.25rem; background: var(--psm-primary-soft); padding: 0.4rem 0.8rem; border-radius: 99px; border: 1px solid var(--psm-primary-soft); margin-bottom: 0.35rem; width: max-content; margin-left: auto;">
                                         <svg fill="currentColor" viewBox="0 0 20 20" width="16" height="16"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
                                         ${props.hall}
                                     </div>
-                                    <div style="font-size: 0.8rem; color: #4b5563; font-weight: 600;">
-                                        Seat: <span style="color: #111827;">${props.seat}</span>
+                                    <div style="font-size: 0.8rem; color: var(--psm-text-muted); font-weight: 600;">
+                                        Seat: <span style="color: var(--psm-text);">${props.seat}</span>
                                     </div>
                                 </div>
                             </div>
@@ -382,9 +391,9 @@
                     } else {
                         const html = `
                             <div style="font-size: 0.8rem; display: flex; flex-direction: column; gap: 2px; padding: 2px;">
-                                <strong style="color: #111827;">${props.course_code} (${props.section})</strong>
-                                <span style="font-weight: 600; color: #2563eb;">${timeString}</span>
-                                <span style="font-weight: 500; color: #4b5563;">${props.hall} | Seat: ${props.seat}</span>
+                                <strong style="color: var(--psm-text);">${props.course_code} (${props.section})</strong>
+                                <span style="font-weight: 600; color: var(--psm-primary);">${timeString}</span>
+                                <span style="font-weight: 500; color: var(--psm-text-muted);">${props.hall} | Seat: ${props.seat}</span>
                             </div>
                         `;
                         return { html: html };
@@ -426,5 +435,6 @@
             }
         }
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

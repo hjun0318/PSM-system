@@ -63,9 +63,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    background-color: #fef2f2;
-    color: #dc2626;
-    border: 1px solid #fecaca;
+    background-color: var(--psm-danger-soft);
+    color: var(--psm-danger);
+    border: 1px solid var(--psm-danger-border);
     padding: 0.5rem 1rem;
     border-radius: 9999px;
     font-size: 0.875rem;
@@ -75,7 +75,7 @@
 }
 
 .btn-pdf:hover {
-    background-color: #dc2626;
+    background-color: var(--psm-danger);
     color: white;
 }
 
@@ -101,7 +101,7 @@
 .card-header {
     padding: 1.5rem;
     border-bottom: 1px solid var(--border-light);
-    background-color: #fafafa;
+    background-color: var(--psm-surface-2);
 }
 
 .card-header h2 {
@@ -125,7 +125,7 @@
 }
 
 .dashboard-table th {
-    background-color: #ffffff;
+    background-color: var(--psm-surface);
     font-weight: 700;
     font-size: 0.8rem;
     text-transform: uppercase;
@@ -150,6 +150,19 @@
 .text-muted { color: var(--text-gray-light) !important; }
 
 /* --- Dynamic Badges/Pills --- */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.28rem 0.75rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
 .badge {
     display: inline-block;
     padding: 0.25rem 0.75rem;
@@ -159,9 +172,9 @@
 }
 
 .badge-success {
-    background-color: #dcfce7;
-    color: #166534;
-    border: 1px solid #bbf7d0;
+    background-color: var(--psm-success-soft);
+    color: var(--psm-success-text);
+    border: 1px solid var(--psm-success-border);
 }
 
 .badge-blue {
@@ -198,8 +211,8 @@
     margin-top: 4px;
 }
 
-.success-bg { background-color: #22c55e; }
-.warning-bg { background-color: #eab308; }
+.success-bg { background-color: var(--psm-success); }
+.warning-bg { background-color: var(--psm-warning); }
 
 .insights-list li strong {
     display: block;

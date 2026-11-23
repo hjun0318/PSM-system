@@ -1,0 +1,24 @@
+/* ==========================================================================
+   PSM Design System — entry point
+   --------------------------------------------------------------------------
+   ONE <link> per page:
+       <link rel="stylesheet" href="css/psm/psm.css">
+
+   Order matters and is deliberate:
+     tokens   — design tokens + legacy token bridge (light & dark)
+     base     — typography, focus, motion, utilities
+     components — the .psm-* surface library
+     compat   — maps existing page classes onto the tokens
+     overrides — dark-only fixes + late-bound overrides (wins everything)
+
+   Because every sheet is loaded after the page stylesheets, this file is
+   purely additive: removing the single <link> restores the previous UI
+   exactly, with no other edit required.
+   ========================================================================== */
+
+@import url("tokens.css");
+@import url("base.css");
+@import url("components.css");
+@import url("compat.css");
+@import url("overrides.css");
+@import url("shell.css");

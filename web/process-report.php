@@ -1,98 +1,49 @@
 <?php
-// Increase resources for large PDF generation
 ini_set('memory_limit', '512M');
 set_time_limit(300);
 
-require_once "db.php";
-include "auth.php";
-require_once 'dompdf/autoload.inc.php';
+ob_start();
+
+require_once __DIR__ . "/db.php";
+include __DIR__ . "/auth.php";
+require_once __DIR__ . '/dompdf/autoload.inc.php';
+define('PSM_REPORT_RENDERER', true);
+require_once __DIR__ . '/includes/report-session-renderer.php';
 
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
-// Restrict to Admin
-if (!in_array(strtolower($_SESSION['role']), ['admin', 'administrator'])) {
+// Restrict to Admin & Invigilators
+if (!in_array(strtolower($_SESSION['role'] ?? ''), ['admin', 'administrator', 'invigilator', 'exam invigilator'], true)) {
     die("Unauthorized access.");
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['report_type'])) {
+// Allow direct GET ?session_id=... fallback as well as POST from report.php
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['session_id'])) {
+    $report_type = 'session';
+    $_POST['session_ids'] = $_GET['session_id'];
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['report_type'])) {
+    $report_type = $_POST['report_type'];
+} else {
     die("Invalid request.");
 }
 
-$report_type = $_POST['report_type'];
 $generated_time = date('l F d, Y, g:i:s A');
+$sem = psm_report_active_semester($conn);
+$academic_year = $sem['academic_year'];
+$semester_no = $sem['semester_no'];
+$logo_base64 = psm_report_logo_base64();
+$report_css = psm_report_common_css();
 
-// Fetch Active Semester for the official header
-$sem_query = "SELECT academic_year, semester_no FROM semester ORDER BY academic_year DESC, semester_no DESC LIMIT 1";
-$sem_result = mysqli_query($conn, $sem_query);
-$active_sem = mysqli_fetch_assoc($sem_result);
-$academic_year = $active_sem ? $active_sem['academic_year'] : '2026/2027';
-$semester_no = $active_sem ? $active_sem['semester_no'] : '1';
-
-// Pre-load UTHM Logo (Matches api-generate-report.php)
-$logo_path = 'assets/img/Official-Logo-UTHM-2026.png';
-$logo_base64 = '';
-if (file_exists($logo_path)) {
-    $logo_base64 = 'data:image/png;base64,' . base64_encode(file_get_contents($logo_path));
-}
-
-// Initialize DOMPDF
-$options = new Options();
-$options->set('isHtml5ParserEnabled', true);
-$options->set('isPhpEnabled', true);
-$dompdf = new Dompdf($options);
-
-// Start Output Buffering
-ob_start();
+// Clear any buffered notices prior to rendering clean HTML
+ob_clean();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>Official System Report</title>
-    <style>
-        @page {
-            margin: 40px 40px 60px 40px; /* Top, Right, Bottom, Left */
-        }
-        body { 
-            font-family: 'Helvetica', 'Arial', sans-serif; 
-            font-size: 11px; 
-            color: #111; 
-            background: #fff; 
-        }
-        
-        .thick-divider { border-bottom: 2px solid #000; margin: 10px 0; }
-        
-        /* Header Section */
-        .header-table { width: 100%; border-collapse: collapse; }
-        .header-table td { vertical-align: top; border: none; }
-        .header-logo { width: 250px; }
-        .header-title { text-align: right; font-size: 10px; text-transform: uppercase; }
-        .header-title h2 { margin: 0 0 5px 0; font-size: 12px; font-weight: bold; }
-
-        /* Metadata Section */
-        .meta-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-        .meta-table td { padding: 2px 0; border: none; vertical-align: top; }
-        .meta-col-label { width: 120px; }
-        .meta-col-colon { width: 15px; }
-
-        /* Main Data Table */
-        .data-table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 15px; }
-        .data-table th, .data-table td { border: 1px solid #d1d5db; padding: 6px 8px; font-size: 10px; }
-        .data-table th { background-color: #000080; color: #ffffff; font-weight: bold; text-align: left; text-transform: uppercase; }
-        .data-table th.center, .data-table td.center { text-align: center; }
-        .data-table tbody tr:nth-child(even) { background-color: #f9fafb; }
-        .data-table tfoot td { background-color: #ffffff; font-weight: bold; text-align: right; padding: 8px; border: 1px solid #d1d5db; }
-
-        /* Fixed Page Footer */
-        footer { position: fixed; bottom: -30px; left: 0; right: 0; font-size: 9px; color: #333; display: table; width: 100%; }
-        .footer-left { display: table-cell; text-align: left; }
-        .footer-right { display: table-cell; text-align: right; }
-        
-        /* Pagination Trick for DomPDF */
-        .page-number:before { content: "Page " counter(page); }
-        .page-break { page-break-before: always; }
-    </style>
+    <style><?= $report_css ?></style>
 </head>
 <body>
     <footer>
@@ -102,110 +53,52 @@ ob_start();
 
 <?php
 // ==============================================================================
-// 1. EXAM SESSION REPORT
+// 1. EXAM SESSION REPORT (Unified New Format: Attendance + Ref/Captured + Seat Map + Incidents)
 // ==============================================================================
 if ($report_type === 'session') {
     if (empty($_POST['session_ids'])) die("No sessions selected.");
-    $ids = explode(',', $_POST['session_ids']);
-    
-    foreach ($ids as $index => $sid) {
-        $sid = intval($sid);
-        if ($index > 0) echo '<div class="page-break"></div>';
-        
-        $stmt = mysqli_prepare($conn, "SELECT es.*, c.course_name, eh.location FROM exam_session es JOIN course c ON es.course_code = c.course_code LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id WHERE es.session_id = ?");
-        mysqli_stmt_bind_param($stmt, "i", $sid);
-        mysqli_stmt_execute($stmt);
-        $exam = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        if (!$exam) continue;
+    $ids = array_values(array_filter(array_map('intval', explode(',', $_POST['session_ids'])), function($v) { return $v > 0; }));
+    if (empty($ids)) die("No valid sessions selected.");
 
-        $attn_stmt = mysqli_prepare($conn, "SELECT ar.timestamp, ar.status, s.matric_id, u.name FROM attendance_record ar JOIN student s ON ar.matric_id = s.matric_id JOIN users u ON s.user_id = u.user_id WHERE ar.session_id = ? ORDER BY u.name ASC");
-        mysqli_stmt_bind_param($attn_stmt, "i", $sid);
-        mysqli_stmt_execute($attn_stmt);
-        $attendance = mysqli_stmt_get_result($attn_stmt);
-        
-        $present = 0; $total = 0;
-        $records = [];
-        while($r = mysqli_fetch_assoc($attendance)) {
-            $records[] = $r;
-            $total++;
-            if (in_array(strtolower($r['status']), ['attend', 'present'])) $present++;
-        }
-        ?>
-        
-        <table class="header-table">
-            <tr>
-                <td class="header-logo">
-                    <?php if($logo_base64): ?>
-                        <img src="<?= $logo_base64 ?>" style="height: 55px;" alt="UTHM Logo">
-                    <?php else: ?>
-                        <h1 style="color: #000080; margin:0;">UTHM</h1>
-                    <?php endif; ?>
-                </td>
-                <td class="header-title">
-                    <h2>OFFICIAL EXAM ATTENDANCE REPORT</h2>
-                    SEMESTER : <?= htmlspecialchars($semester_no) ?><br>
-                    SESSION : <?= htmlspecialchars($academic_year) ?>
-                </td>
-            </tr>
-        </table>
-        <div class="thick-divider"></div>
-        <table class="meta-table">
-            <tr><td class="meta-col-label">Course Code</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars($exam['course_code']) ?></strong></td></tr>
-            <tr><td class="meta-col-label">Course Name</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars(strtoupper($exam['course_name'])) ?></strong></td></tr>
-            <tr><td class="meta-col-label">Examination Date</td><td class="meta-col-colon">:</td><td><?= date("d F Y", strtotime($exam['exam_date'])) ?></td></tr>
-            <tr><td class="meta-col-label">Time & Location</td><td class="meta-col-colon">:</td><td><?= date("g:i A", strtotime($exam['start_time'])) ?> - <?= date("g:i A", strtotime($exam['end_time'])) ?> @ <?= htmlspecialchars(strtoupper($exam['location'] ?? 'UNASSIGNED')) ?></td></tr>
-        </table>
-        
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 5%;">NO.</th>
-                    <th style="width: 18%;">MATRIC NO</th>
-                    <th style="width: 45%;">STUDENT NAME</th>
-                    <th class="center" style="width: 15%;">STATUS</th>
-                    <th class="center" style="width: 17%;">TIME ENTRY</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php $count = 1; foreach($records as $rec): ?>
-                <tr>
-                    <td class="center"><?= $count++ ?>.</td>
-                    <td><?= strtoupper(htmlspecialchars($rec['matric_id'])) ?></td>
-                    <td><?= strtoupper(htmlspecialchars($rec['name'])) ?></td>
-                    <td class="center"><?= (strtoupper($rec['status']) === 'ATTEND' || strtoupper($rec['status']) === 'PRESENT') ? 'PRESENT' : strtoupper(htmlspecialchars($rec['status'])) ?></td>
-                    <td class="center"><?= $rec['timestamp'] ? date("g:i:s A", strtotime($rec['timestamp'])) : '-' ?></td>
-                </tr>
-                <?php endforeach; ?>
-                <?php if($total === 0): ?><tr><td colspan="5" class="center">No students registered for this session.</td></tr><?php endif; ?>
-            </tbody>
-            <tfoot>
-                <tr><td colspan="4">TOTAL STUDENTS PRESENT</td><td class="center"><?= $present ?> / <?= $total ?></td></tr>
-            </tfoot>
-        </table>
-        <?php
+    $rendered_count = 0;
+    foreach ($ids as $sid) {
+        $session_html = psm_render_session_report_body($conn, $sid, $logo_base64, $academic_year, $semester_no);
+        if ($session_html === null) continue;
+        if ($rendered_count > 0) echo '<div class="page-break"></div>';
+        echo $session_html;
+        $rendered_count++;
     }
-} 
+    if ($rendered_count === 0) {
+        echo '<p style="text-align: center; margin-top: 30px; color: #6b7280;">No matching exam session data found.</p>';
+    }
+}
 // ==============================================================================
 // 2. COURSE SUMMARY REPORT
 // ==============================================================================
 elseif ($report_type === 'course') {
     if (empty($_POST['course_codes'])) die("No courses selected.");
-    $codes = explode(',', $_POST['course_codes']);
-    
-    foreach ($codes as $index => $c_code) {
-        $c_code = mysqli_real_escape_string($conn, $c_code);
+    $codes = array_filter(array_map('trim', explode(',', $_POST['course_codes'])));
+
+    foreach ($codes as $index => $c_code_raw) {
+        $c_code = mysqli_real_escape_string($conn, $c_code_raw);
         if ($index > 0) echo '<div class="page-break"></div>';
-        
+
         $c_query = mysqli_query($conn, "SELECT * FROM course WHERE course_code = '$c_code'");
         $course = mysqli_fetch_assoc($c_query);
-        if(!$course) continue;
+        if (!$course) continue;
 
-        $sess_query = mysqli_query($conn, "SELECT session_id, exam_date, start_time, end_time FROM exam_session WHERE course_code = '$c_code' AND LOWER(status) = 'ended' ORDER BY exam_date DESC");
+        $sess_query = mysqli_query($conn, "
+            SELECT es.session_id, es.exam_date, es.start_time, es.end_time, eh.location
+            FROM exam_session es
+            LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+            WHERE es.course_code = '$c_code' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
+            ORDER BY es.exam_date DESC
+        ");
         ?>
         <table class="header-table">
             <tr>
                 <td class="header-logo">
-                    <?php if($logo_base64): ?>
+                    <?php if ($logo_base64): ?>
                         <img src="<?= $logo_base64 ?>" style="height: 55px;" alt="UTHM Logo">
                     <?php else: ?>
                         <h1 style="color: #000080; margin:0;">UTHM</h1>
@@ -227,58 +120,70 @@ elseif ($report_type === 'course') {
         <table class="data-table">
             <thead>
                 <tr>
-                    <th style="width: 15%;">SESSION ID</th>
-                    <th style="width: 25%;">EXAM DATE</th>
-                    <th style="width: 20%;" class="center">ENROLLED</th>
-                    <th style="width: 20%;" class="center">PRESENT</th>
-                    <th style="width: 20%;" class="center">ATTENDANCE RATE</th>
+                    <th style="width: 12%;">SESSION ID</th>
+                    <th style="width: 24%;">EXAM DATE</th>
+                    <th style="width: 22%;">HALL / VENUE</th>
+                    <th style="width: 14%;" class="center">ENROLLED</th>
+                    <th style="width: 14%;" class="center">PRESENT</th>
+                    <th style="width: 14%;" class="center">RATE</th>
                 </tr>
             </thead>
             <tbody>
-                <?php 
+                <?php
                 $has_sessions = false;
-                while($sess = mysqli_fetch_assoc($sess_query)): 
+                while ($sess = mysqli_fetch_assoc($sess_query)):
                     $has_sessions = true;
-                    $sid = $sess['session_id'];
+                    $sid = intval($sess['session_id']);
                     $tot_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid"));
                     $pres_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid AND LOWER(status) IN ('attend', 'present')"));
                     $rate = $tot_res['c'] > 0 ? round(($pres_res['c'] / $tot_res['c']) * 100) : 0;
                 ?>
                 <tr>
-                    <td><?= $sid ?></td>
+                    <td>#<?= $sid ?></td>
                     <td><?= date("d F Y", strtotime($sess['exam_date'])) ?></td>
+                    <td><?= htmlspecialchars(strtoupper($sess['location'] ?? 'UNASSIGNED')) ?></td>
                     <td class="center"><?= $tot_res['c'] ?></td>
                     <td class="center"><?= $pres_res['c'] ?></td>
                     <td class="center"><?= $rate ?>%</td>
                 </tr>
                 <?php endwhile; ?>
-                <?php if(!$has_sessions): ?><tr><td colspan="5" class="center">No completed sessions found for this course.</td></tr><?php endif; ?>
+                <?php if (!$has_sessions): ?><tr><td colspan="6" class="center">No completed sessions found for this course.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php
     }
 }
 // ==============================================================================
-// 3. STUDENT AUDIT REPORT
+// 3. STUDENT AUDIT REPORT (Includes Official Reference Photo & Session Captures)
 // ==============================================================================
 elseif ($report_type === 'student') {
     if (empty($_POST['matric_ids'])) die("No students selected.");
-    $matrics = explode(',', $_POST['matric_ids']);
-    
-    foreach ($matrics as $index => $matric) {
-        $matric = mysqli_real_escape_string($conn, $matric);
+    $matrics = array_filter(array_map('trim', explode(',', $_POST['matric_ids'])));
+
+    foreach ($matrics as $index => $matric_raw) {
+        $matric = mysqli_real_escape_string($conn, $matric_raw);
         if ($index > 0) echo '<div class="page-break"></div>';
-        
+
         $s_query = mysqli_query($conn, "SELECT s.*, u.name, u.email FROM student s JOIN users u ON s.user_id = u.user_id WHERE s.matric_id = '$matric'");
         $student = mysqli_fetch_assoc($s_query);
-        if(!$student) continue;
+        if (!$student) continue;
 
-        $hist_query = mysqli_query($conn, "SELECT ar.status, ar.timestamp, es.course_code, c.course_name, es.exam_date FROM attendance_record ar JOIN exam_session es ON ar.session_id = es.session_id JOIN course c ON es.course_code = c.course_code WHERE ar.matric_id = '$matric' AND LOWER(es.status) = 'ended' ORDER BY es.exam_date DESC");
+        $ref_img = psm_report_student_ref_img($student['user_id']);
+
+        $hist_query = mysqli_query($conn, "
+            SELECT ar.status, ar.timestamp, es.session_id, es.course_code, c.course_name, es.exam_date, esat.seat_number
+            FROM attendance_record ar
+            JOIN exam_session es ON ar.session_id = es.session_id
+            JOIN course c ON es.course_code = c.course_code
+            LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
+            WHERE ar.matric_id = '$matric' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
+            ORDER BY es.exam_date DESC
+        ");
         ?>
         <table class="header-table">
             <tr>
                 <td class="header-logo">
-                    <?php if($logo_base64): ?>
+                    <?php if ($logo_base64): ?>
                         <img src="<?= $logo_base64 ?>" style="height: 55px;" alt="UTHM Logo">
                     <?php else: ?>
                         <h1 style="color: #000080; margin:0;">UTHM</h1>
@@ -293,37 +198,77 @@ elseif ($report_type === 'student') {
         </table>
         <div class="thick-divider"></div>
         <table class="meta-table">
-            <tr><td class="meta-col-label">Matric No</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['matric_id'])) ?></strong></td></tr>
-            <tr><td class="meta-col-label">Student Name</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['name'])) ?></strong></td></tr>
-            <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['faculty']) ?></td></tr>
-            <tr><td class="meta-col-label">Programme</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['programme']) ?></td></tr>
+            <tr>
+                <td style="vertical-align: top;">
+                    <table class="meta-table">
+                        <tr><td class="meta-col-label">Matric No</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['matric_id'])) ?></strong></td></tr>
+                        <tr><td class="meta-col-label">Student Name</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['name'])) ?></strong></td></tr>
+                        <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['faculty']) ?></td></tr>
+                        <tr><td class="meta-col-label">Programme</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['programme']) ?></td></tr>
+                    </table>
+                </td>
+                <td style="width: 90px; text-align: right; vertical-align: top;">
+                    <?php if ($ref_img): ?>
+                        <img src="<?= $ref_img ?>" class="student-thumb" alt="Ref Photo">
+                    <?php else: ?>
+                        <span class="no-photo-badge">No Ref Photo</span>
+                    <?php endif; ?>
+                </td>
+            </tr>
         </table>
 
         <table class="data-table">
             <thead>
                 <tr>
-                    <th style="width: 15%;">DATE</th>
-                    <th style="width: 15%;">COURSE</th>
-                    <th style="width: 35%;">COURSE NAME</th>
-                    <th style="width: 15%;" class="center">STATUS</th>
-                    <th style="width: 20%;" class="center">TIME ENTRY</th>
+                    <th style="width: 12%;">DATE</th>
+                    <th style="width: 13%;">COURSE</th>
+                    <th style="width: 25%;">COURSE NAME</th>
+                    <th style="width: 7%;" class="center">SEAT</th>
+                    <th style="width: 12%;" class="center">REF PHOTO</th>
+                    <th style="width: 12%;" class="center">CAPTURED</th>
+                    <th style="width: 9%;" class="center">STATUS</th>
+                    <th style="width: 10%;" class="center">TIME ENTRY</th>
                 </tr>
             </thead>
             <tbody>
-                <?php 
+                <?php
                 $has_hist = false;
-                while($hist = mysqli_fetch_assoc($hist_query)): 
+                while ($hist = mysqli_fetch_assoc($hist_query)):
                     $has_hist = true;
+                    $cap_img = psm_report_student_cap_img($hist['session_id'], $student['user_id']);
+                    $st_upper = strtoupper(htmlspecialchars($hist['status']));
+                    $is_pres = ($st_upper === 'ATTEND' || $st_upper === 'PRESENT');
                 ?>
                 <tr>
                     <td><?= date("d/m/Y", strtotime($hist['exam_date'])) ?></td>
-                    <td><?= htmlspecialchars($hist['course_code']) ?></td>
+                    <td><strong><?= htmlspecialchars($hist['course_code']) ?></strong></td>
                     <td><?= htmlspecialchars($hist['course_name']) ?></td>
-                    <td class="center"><?= (strtoupper($hist['status']) === 'ATTEND' || strtoupper($hist['status']) === 'PRESENT') ? 'PRESENT' : strtoupper(htmlspecialchars($hist['status'])) ?></td>
+                    <td class="center"><?= htmlspecialchars($hist['seat_number'] ?? '-') ?></td>
+                    <td class="center">
+                        <?php if ($ref_img): ?>
+                            <img src="<?= $ref_img ?>" class="student-thumb" alt="Ref">
+                        <?php else: ?>
+                            <span class="no-photo-badge">No Ref Photo</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="center">
+                        <?php if ($cap_img): ?>
+                            <img src="<?= $cap_img ?>" class="student-thumb" alt="Captured">
+                        <?php else: ?>
+                            <span class="no-photo-badge"><?= $is_pres ? 'No Snapshot' : 'Absent' ?></span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="center">
+                        <?php if ($is_pres): ?>
+                            <span style="color: #047857; font-weight: bold;">PRESENT</span>
+                        <?php else: ?>
+                            <span style="color: #b91c1c; font-weight: bold;"><?= $st_upper ?></span>
+                        <?php endif; ?>
+                    </td>
                     <td class="center"><?= $hist['timestamp'] ? date("g:i:s A", strtotime($hist['timestamp'])) : '-' ?></td>
                 </tr>
                 <?php endwhile; ?>
-                <?php if(!$has_hist): ?><tr><td colspan="5" class="center">No attendance history found for this student.</td></tr><?php endif; ?>
+                <?php if (!$has_hist): ?><tr><td colspan="8" class="center">No attendance history found for this student.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php
@@ -334,20 +279,20 @@ elseif ($report_type === 'student') {
 // ==============================================================================
 elseif ($report_type === 'faculty') {
     if (empty($_POST['faculties'])) die("No faculties selected.");
-    $selected_faculties = explode(',', $_POST['faculties']);
-    
-    if (in_array('ALL', $selected_faculties)) {
+    $selected_faculties = array_filter(array_map('trim', explode(',', $_POST['faculties'])));
+
+    if (in_array('ALL', $selected_faculties, true)) {
         $selected_faculties = ["FKAAB", "FKEE", "FKMP", "FPTV", "FPTP", "FAST", "FSKTM"];
     }
-    
-    foreach ($selected_faculties as $index => $fac) {
-        $fac = mysqli_real_escape_string($conn, $fac);
+
+    foreach ($selected_faculties as $index => $fac_raw) {
+        $fac = mysqli_real_escape_string($conn, $fac_raw);
         if ($index > 0) echo '<div class="page-break"></div>';
         ?>
         <table class="header-table">
             <tr>
                 <td class="header-logo">
-                    <?php if($logo_base64): ?>
+                    <?php if ($logo_base64): ?>
                         <img src="<?= $logo_base64 ?>" style="height: 55px;" alt="UTHM Logo">
                     <?php else: ?>
                         <h1 style="color: #000080; margin:0;">UTHM</h1>
@@ -378,26 +323,26 @@ elseif ($report_type === 'faculty') {
             <tbody>
                 <?php
                 $fc_query = mysqli_query($conn, "
-                    SELECT c.course_code, c.course_name, COUNT(rc.matric_id) as enrolled 
-                    FROM course c 
-                    JOIN registered_course rc ON c.course_code = rc.course_code 
-                    JOIN student s ON rc.matric_id = s.matric_id 
-                    WHERE s.faculty = '$fac' 
+                    SELECT c.course_code, c.course_name, COUNT(rc.matric_id) as enrolled
+                    FROM course c
+                    JOIN registered_course rc ON c.course_code = rc.course_code
+                    JOIN student s ON rc.matric_id = s.matric_id
+                    WHERE s.faculty = '$fac'
                     GROUP BY c.course_code
                 ");
                 $has_courses = false;
-                while($c_row = mysqli_fetch_assoc($fc_query)):
+                while ($c_row = mysqli_fetch_assoc($fc_query)):
                     $has_courses = true;
-                    $c_code = $c_row['course_code'];
-                    
+                    $c_code = mysqli_real_escape_string($conn, $c_row['course_code']);
+
                     $stat_q = mysqli_query($conn, "
-                        SELECT 
-                            COUNT(ar.record_id) as total_records, 
+                        SELECT
+                            COUNT(ar.record_id) as total_records,
                             SUM(CASE WHEN LOWER(ar.status) IN ('attend', 'present') THEN 1 ELSE 0 END) as present_records
                         FROM attendance_record ar
                         JOIN exam_session es ON ar.session_id = es.session_id
                         JOIN student s ON ar.matric_id = s.matric_id
-                        WHERE es.course_code = '$c_code' AND s.faculty = '$fac' AND LOWER(es.status) = 'ended'
+                        WHERE es.course_code = '$c_code' AND s.faculty = '$fac' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
                     ");
                     $stats = mysqli_fetch_assoc($stat_q);
                     $rate = $stats['total_records'] > 0 ? round(($stats['present_records'] / $stats['total_records']) * 100) : 0;
@@ -409,7 +354,7 @@ elseif ($report_type === 'faculty') {
                     <td class="center"><?= $rate ?>%</td>
                 </tr>
                 <?php endwhile; ?>
-                <?php if(!$has_courses): ?><tr><td colspan="4" class="center">No enrolled courses found for this faculty.</td></tr><?php endif; ?>
+                <?php if (!$has_courses): ?><tr><td colspan="4" class="center">No enrolled courses found for this faculty.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php
@@ -422,11 +367,17 @@ elseif ($report_type === 'faculty') {
 <?php
 $html = ob_get_clean();
 
+$options = new Options();
+$options->set('isHtml5ParserEnabled', true);
+$options->set('isPhpEnabled', true);
+$dompdf = new Dompdf($options);
 $dompdf->loadHtml($html);
 $dompdf->setPaper('A4', 'portrait');
 $dompdf->render();
 
-// Stream directly to the browser without saving locally
+if (ob_get_length() !== false) {
+    ob_end_clean();
+}
+
 $dompdf->stream("System_Report_" . time() . ".pdf", array("Attachment" => false));
 exit();
-?>

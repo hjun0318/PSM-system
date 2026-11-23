@@ -1,0 +1,370 @@
+/* ==========================================================================
+   PSM Design System — compat.css
+   --------------------------------------------------------------------------
+   Bridges the LEGACY class names already present in the page stylesheets
+   (css/dashboard.css, css/student-management.css, css/exam-scheduling.css, …)
+   onto the design tokens. Loaded after them, so equal-specificity selectors
+   here win. This is what makes every page pick up the new look and the dark
+   theme WITHOUT any markup rewrite, and it is the reason a page can be
+   migrated one at a time without the app looking half-finished.
+
+   Rules for this file:
+     • Colour, border, radius, shadow, transition only.
+     • NEVER change layout, display, position, sizing or visibility — several
+       pages depend on `.hidden`, `.open`, `.active`, `.selected` behaviour
+       written by their own JS.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Surfaces — cards, panels, calendar, modals, popovers
+   -------------------------------------------------------------------------- */
+.card,
+.table-card,
+.stat-card,
+.insights-card,
+.form-card,
+.info-card,
+.upload-card,
+.camera-card,
+.session-inner-card,
+.hall-card,
+.hall-display-card,
+.exam-card,
+.access-card,
+.halls-display-grid > *,
+.calendar-container,
+.session-inner-card,
+.scheduling-table,
+.welcome-banner {
+  background: var(--psm-surface);
+  border-color: var(--psm-border);
+  color: var(--psm-text);
+  box-shadow: var(--psm-shadow-glass), var(--psm-inner-highlight);
+  -webkit-backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+  backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+}
+
+.card,
+.table-card,
+.stat-card,
+.insights-card,
+.form-card,
+.info-card,
+.upload-card,
+.camera-card,
+.session-inner-card,
+.hall-card,
+.hall-display-card,
+.exam-card,
+.access-card,
+.form-card,
+.calendar-container {
+  border-radius: var(--psm-r-lg);
+}
+
+.card-header,
+.table-card > h3,
+.card-header h3,
+.insights-card h3,
+.info-card h3 {
+  color: var(--psm-text);
+  border-bottom-color: var(--psm-divider);
+}
+
+.text-muted, .subtext, .stat-label, .page-subtitle, .muted {
+  color: var(--psm-text-muted) !important;
+}
+.font-medium, .card-header h3, .card-text {
+  color: var(--psm-text);
+}
+
+.insights-list li {
+  border-bottom-color: var(--psm-divider);
+  color: var(--psm-text);
+}
+
+/* --------------------------------------------------------------------------
+   2. Tables
+   -------------------------------------------------------------------------- */
+.data-table,
+.dashboard-table,
+.scheduling-table {
+  color: var(--psm-text);
+  border-color: var(--psm-border);
+}
+.data-table thead th,
+.dashboard-table thead th,
+.scheduling-table thead th,
+.data-table th {
+  background: var(--psm-surface-2);
+  color: var(--psm-text-muted);
+  border-bottom-color: var(--psm-border);
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+.data-table tbody td,
+.dashboard-table tbody td,
+.scheduling-table tbody td,
+.data-table td {
+  border-bottom-color: var(--psm-divider);
+  color: var(--psm-text);
+}
+.data-table tbody tr:hover,
+.dashboard-table tbody tr:hover,
+.scheduling-table tbody tr:hover {
+  background: var(--psm-surface-2);
+}
+.table-responsive { border-radius: var(--psm-r-lg); }
+
+/* Status pills that page CSS colours by hand */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.28rem 0.75rem;
+  border-radius: var(--psm-r-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.status-success { background: var(--psm-success-soft); color: var(--psm-success-text); border-color: var(--psm-success-border); }
+.status-warning { background: var(--psm-warning-soft); color: var(--psm-warning-text); border-color: var(--psm-warning-border); }
+.status-tag.status-scheduled,
+.badge-success { background: var(--psm-success-soft); color: var(--psm-success-text); border-color: var(--psm-success-border); }
+.status-tag.status-unscheduled { background: var(--psm-neutral-soft); color: var(--psm-neutral-text); border-color: var(--psm-neutral-border); }
+.badge-blue { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); border-color: var(--psm-primary-soft); }
+.badge { border-radius: var(--psm-r-pill); font-weight: 600; }
+
+/* --------------------------------------------------------------------------
+   3. Forms
+   -------------------------------------------------------------------------- */
+.form-input,
+.form-group input:not([type="checkbox"]):not([type="radio"]),
+.form-group select,
+.form-group textarea,
+.search-input,
+.filter-select,
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="date"],
+input[type="time"],
+input[type="search"],
+input[type="url"],
+input[type="tel"],
+select,
+textarea {
+  background: var(--psm-surface);
+  color: var(--psm-text);
+  border-color: var(--psm-border-strong);
+  border-radius: var(--psm-r-md);
+}
+.form-input::placeholder,
+.search-input::placeholder,
+input::placeholder,
+textarea::placeholder { color: var(--psm-text-subtle); }
+
+.form-input:focus,
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.search-input:focus,
+.filter-select:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--psm-primary);
+  box-shadow: var(--psm-focus-ring);
+  outline: none;
+}
+
+.form-group label,
+.form-label {
+  color: var(--psm-text);
+  font-weight: 550;
+}
+
+.filter-bar,
+.dropdown-filters,
+.action-bar,
+.search-container {
+  color: var(--psm-text);
+}
+
+/* Option elements inherit the OS palette; force it for dark. */
+select option { background: var(--psm-surface); color: var(--psm-text); }
+
+/* --------------------------------------------------------------------------
+   4. Buttons written by hand in page CSS
+   -------------------------------------------------------------------------- */
+.btn,
+.btn-action,
+.btn-edit,
+.btn-delete,
+.btn-cancel,
+.btn-continue,
+.btn-side,
+.btn-create-exam,
+.btn-status,
+.back-btn,
+.cal-toggle-btn {
+  border-radius: var(--psm-r-md);
+  transition: background var(--psm-dur-fast) var(--psm-ease),
+              border-color var(--psm-dur-fast) var(--psm-ease),
+              color var(--psm-dur-fast) var(--psm-ease),
+              box-shadow var(--psm-dur-fast) var(--psm-ease);
+}
+.btn-blue, .btn-create-submit, .btn-submit, .btn-submit-large, .btn-continue {
+  background: var(--psm-brand-solid);
+  color: var(--psm-text-on-brand);
+  border-color: var(--psm-brand-solid);
+}
+.btn-blue:hover, .btn-create-submit:hover, .btn-submit:hover, .btn-submit-large:hover, .btn-continue:hover {
+  background: var(--psm-primary-active);
+  border-color: var(--psm-primary-active);
+  color: var(--psm-text-on-brand);
+}
+.btn-outline-blue, .btn-outline-gray, .btn-side-outline, .btn-cancel, .back-btn, .btn-status {
+  background: var(--psm-surface);
+  color: var(--psm-text);
+  border-color: var(--psm-border-strong);
+}
+.btn-outline-blue:hover, .btn-outline-gray:hover, .btn-side-outline:hover, .btn-cancel:hover, .back-btn:hover {
+  background: var(--psm-surface-2);
+  color: var(--psm-text);
+}
+.btn-side-danger, .btn-delete {
+  background: var(--psm-danger);
+  border-color: var(--psm-danger);
+  color: #fff;
+}
+
+/* --------------------------------------------------------------------------
+   5. Modals & overlays in page CSS
+   -------------------------------------------------------------------------- */
+.modal-overlay {
+  background: var(--psm-overlay);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.modal-container {
+  background: var(--psm-surface);
+  border: 1px solid var(--psm-border);
+  border-radius: var(--psm-r-lg);
+  box-shadow: var(--psm-shadow-xl);
+  color: var(--psm-text);
+}
+.modal-header { border-bottom-color: var(--psm-divider); }
+.modal-subtitle { color: var(--psm-text-muted); }
+.modal-footer { border-top-color: var(--psm-divider); }
+
+/* --------------------------------------------------------------------------
+   6. Empty states
+   -------------------------------------------------------------------------- */
+.empty-state {
+  color: var(--psm-text-muted);
+  border-color: var(--psm-border);
+}
+
+/* --------------------------------------------------------------------------
+   7. Exam-scheduling specifics (largest hand-rolled stylesheet)
+   -------------------------------------------------------------------------- */
+.nav-pills { border-bottom-color: var(--psm-border); }
+.pill-btn { color: var(--psm-text-muted); border-radius: var(--psm-r-pill); }
+.pill-btn.active { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); }
+.stepper .step-circle { background: var(--psm-surface-3); color: var(--psm-text-muted); border-color: var(--psm-border); }
+.stepper .step.completed .step-circle { background: var(--psm-primary); color: #fff; border-color: var(--psm-primary); }
+.stepper .step-line { background: var(--psm-border); }
+.hall-card, .hall-display-card { border-color: var(--psm-border); }
+.hall-card.selected { border-color: var(--psm-primary); box-shadow: var(--psm-focus-ring); }
+.hall-stat-box, .stat-box { background: var(--psm-surface-2); border-color: var(--psm-border); }
+.capacity-pill { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); }
+.seat-box, .seat.available { background: var(--psm-surface-2); border-color: var(--psm-border-strong); color: var(--psm-text-muted); }
+.seat-box.seat-assigned, .seat.assigned { background: var(--psm-success-soft); border-color: var(--psm-success-border); color: var(--psm-success-text); }
+.seat-box.seat-selected, .seat.selected { background: var(--psm-primary-soft); border-color: var(--psm-primary); color: var(--psm-primary-soft-text); }
+.seat-blocked, .seat.blocked { background: var(--psm-neutral-soft); border-color: var(--psm-neutral-border); color: var(--psm-text-subtle); }
+.lecturer-desk { background: var(--psm-warning-soft); color: var(--psm-warning-text); }
+.seat-map-sidebar, .seat-sidebar { background: var(--psm-surface-2); border-color: var(--psm-border); }
+.legend-item { color: var(--psm-text-muted); }
+.search-wrapper { background: transparent; }
+
+/* FullCalendar chrome (CDN dependency kept) */
+.fc { --fc-border-color: var(--psm-border); --fc-page-bg-color: var(--psm-surface); }
+.fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: var(--psm-border); }
+.fc .fc-toolbar-title { color: var(--psm-text); font-size: var(--psm-fs-lg); }
+.fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number { color: var(--psm-text-muted); text-decoration: none; }
+.fc .fc-button-primary {
+  background: var(--psm-surface);
+  border-color: var(--psm-border-strong);
+  color: var(--psm-text);
+  box-shadow: none;
+  text-transform: capitalize;
+}
+.fc .fc-button-primary:hover { background: var(--psm-surface-2); color: var(--psm-text); }
+.fc .fc-button-primary:not(:disabled).fc-button-active,
+.fc .fc-button-primary:not(:disabled):active { background: var(--psm-primary); border-color: var(--psm-primary); color: #fff; }
+.fc .fc-daygrid-day.fc-day-today, .fc .fc-timegrid-col.fc-day-today { background: var(--psm-primary-soft); }
+.fc .fc-list-day-cushion { background: var(--psm-surface-2); }
+.fc-theme-standard .fc-list { border-color: var(--psm-border); }
+.fc .fc-list-event:hover td { background: var(--psm-surface-2); }
+
+/* Legacy month-grid calendar (exam-timetable.php / exam-scheduling-old.php) */
+.calendar-container { background: var(--psm-surface); }
+.calendar-days-header, .calendar-cell { border-color: var(--psm-border); }
+.day-name { color: var(--psm-text-muted); }
+.calendar-cell { background: var(--psm-surface); }
+.calendar-cell:hover { background: var(--psm-surface-2); }
+.day-number { color: var(--psm-text); }
+.month-navigation { color: var(--psm-text); }
+.current-month-indicator { color: var(--psm-text); }
+.calendar-cell.fade { opacity: .45; }
+
+/* Invigilator timetable cards */
+.exam-card { border-color: var(--psm-border); }
+.exam-card-header { border-bottom-color: var(--psm-divider); }
+.exam-card-body { color: var(--psm-text); }
+.btn-status.ended { background: var(--psm-neutral-soft); color: var(--psm-neutral-text); border-color: var(--psm-neutral-border); }
+.btn-status.start, .btn-status.view { background: var(--psm-primary); color: #fff; border-color: var(--psm-primary); }
+
+/* Face-registration surfaces */
+.camera-placeholder, .video-container { background: #0b1220; border-color: var(--psm-border); }
+.upload-card, .upload-label { border-color: var(--psm-border-strong); color: var(--psm-text); }
+.upload-subtitle, .upload-title { color: var(--psm-text-muted); }
+.registration-grid > *, .media-column > * { color: var(--psm-text); }
+.page-badge { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); }
+
+/* --------------------------------------------------------------------------
+   8. Dashboard / homepage accents
+   -------------------------------------------------------------------------- */
+.stat-number { color: var(--psm-text); }
+.icon-indicator.success-bg { background: var(--psm-success-soft); color: var(--psm-success-text); }
+.icon-indicator.warning-bg { background: var(--psm-warning-soft); color: var(--psm-warning-text); }
+.card-icon.blue-bg   { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); }
+.card-icon.purple-bg { background: rgba(124, 58, 237, .12); color: var(--psm-accent); }
+.card-icon.green-bg  { background: var(--psm-success-soft); color: var(--psm-success-text); }
+.card-icon.orange-bg { background: var(--psm-warning-soft); color: var(--psm-warning-text); }
+.welcome-banner { background: var(--psm-surface); border-color: var(--psm-border); }
+.welcome-content, .welcome-date { color: var(--psm-text); }
+
+/* --------------------------------------------------------------------------
+   9. Login
+   -------------------------------------------------------------------------- */
+.login-card {
+  background: var(--psm-surface);
+  border: 1px solid var(--psm-border);
+  border-radius: var(--psm-r-xl);
+  box-shadow: var(--psm-shadow-lg);
+}
+.login-header h1, .login-header p { color: var(--psm-text); }
+.error-message {
+  background: var(--psm-danger-soft);
+  color: var(--psm-danger-text);
+  border-color: var(--psm-danger-border);
+}
+
+/* --------------------------------------------------------------------------
+   10. Scroll containers inside content areas
+   -------------------------------------------------------------------------- */
+.content-area { color: var(--psm-text); }

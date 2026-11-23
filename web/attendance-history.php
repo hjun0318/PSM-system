@@ -31,15 +31,17 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Attendance Logging - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/attendance-logging.css">
 
     <script src="js/sidebar.js"></script>
     <script src="js/attendance-logging.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -56,18 +58,20 @@
         <main class="content-area">
 
             <!-- Filters & Search Bar -->
-            <div class="filter-bar">
-                <div class="search-container">
-                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            <div class="psm-toolbar">
+                <div class="psm-search" style="min-width: 320px; max-width: 440px; width: 100%;">
+                    <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     <!-- Integrated Exam Search -->
-                    <input type="text" id="searchInput" class="search-input" placeholder="Search name, matric, or exam...">
+                    <input type="text" id="searchInput" class="psm-input" placeholder="Search name, matric, or exam&hellip;" aria-label="Search your attendance history by name, matric number or exam">
                 </div>
+                <span class="psm-toolbar__spacer"></span>
+                <span class="psm-u-subtle"><?= count($records) ?> record<?= count($records) === 1 ? '' : 's' ?></span>
             </div>
 
             <!-- Attendance Data Table -->
-            <div class="table-card">
-                <div class="table-responsive">
-                    <table class="data-table" id="attendanceTable">
+            <div class="psm-panel">
+                <div class="psm-table-wrap">
+                    <table class="psm-table" id="attendanceTable">
                         <thead>
                             <tr>
                                 <th>Name</th>
@@ -82,9 +86,9 @@
                                 <!-- Attach data-date for JS filtering -->
                                 <tr class="record-row" data-date="<?= $record['timestamp'] ? date('Y-m-d', strtotime($record['timestamp'])) : '' ?>">
                                     <td class="record-name"><?= htmlspecialchars($record['name']) ?></td>
-                                    <td class="record-matric"><?= strtoupper(htmlspecialchars($record['s_matric_id'])) ?></td>
+                                    <td class="record-matric psm-u-mono"><?= strtoupper(htmlspecialchars($record['s_matric_id'])) ?></td>
                                     <td class="record-exam"><?= htmlspecialchars($record['course_code']) ?> <?= htmlspecialchars($record['course_name']) ?></td>
-                                    <td>
+                                    <td class="psm-u-nums">
                                         <?php 
                                             if ($record['timestamp']) {
                                                 echo date("g:i:s A", strtotime($record['timestamp']));
@@ -95,9 +99,9 @@
                                     </td>
                                     <td>
                                         <?php if(strtolower($record['status']) == 'attend' || strtolower($record['status']) == 'present'): ?>
-                                            <span class="status-pill status-success"><?= htmlspecialchars($record['status']) ?></span>
+                                            <span class="psm-status psm-status--success"><?= htmlspecialchars($record['status']) ?></span>
                                         <?php else: ?>
-                                            <span class="status-pill status-warning"><?= htmlspecialchars($record['status']) ?></span>
+                                            <span class="psm-status psm-status--warning"><?= htmlspecialchars($record['status']) ?></span>
                                         <?php endif; ?>
                                     </td>
                                 </tr>
@@ -106,13 +110,14 @@
                     </table>
                 </div>
                 
-                <div id="noResults" class="empty-state hidden">
-                    <p>No attendance records found matching your filters.</p>
+                <div id="noResults" class="psm-empty hidden">
+                    <p class="psm-empty__text">No attendance records found matching your filters.</p>
                 </div>
             </div>
 
         </main>
     </div>
 
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

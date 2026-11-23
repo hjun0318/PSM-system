@@ -32,14 +32,27 @@
     $student = mysqli_fetch_assoc($result);
     mysqli_stmt_close($stmt);
 
-    // --- NEW: Fetch currently verified photos ---
+    // Fetch currently verified reference & trained angle photos
     $existing_photos = [];
-    if ($student['has_face'] == 1) {
-        $face_dir = '/app/shared/user_face/' . $user_id;
-        if (is_dir($face_dir)) {
-            foreach (scandir($face_dir) as $f) {
-                if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png)$/i', $f)) {
-                    $existing_photos[] = $f;
+    $has_reference_img = false;
+    $ref_filename = null;
+    if ($student && $student['has_face'] == 1) {
+        $face_base = is_dir('/app/shared/user_face') ? '/app/shared/user_face' : (__DIR__ . '/../shared/user_face');
+        $ref_dir = $face_base . '/' . $user_id . '/reference';
+        if (is_dir($ref_dir)) {
+            foreach (scandir($ref_dir) as $f) {
+                if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
+                    $has_reference_img = true;
+                    $ref_filename = 'reference/' . $f;
+                    break;
+                }
+            }
+        }
+        $trained_dir = $face_base . '/' . $user_id . '/trained';
+        if (is_dir($trained_dir)) {
+            foreach (scandir($trained_dir) as $f) {
+                if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
+                    $existing_photos[] = 'trained/' . $f;
                 }
             }
         }
@@ -48,6 +61,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Face Registration - Face Recognition Attendance</title>
@@ -57,18 +71,19 @@
     <script defer src="js/face-api.min.js"></script>
     <style>
         .instruction-box {
-            background: #1f2937;
-            color: #fff;
+            background: var(--psm-surface-2);
+            border: 1px solid var(--psm-border);
+            color: var(--psm-text);
             padding: 0.75rem 1.5rem;
             border-radius: 0.5rem;
             font-weight: 600;
             text-align: center;
             margin-bottom: 1rem;
-            transition: background 0.3s;
+            transition: all 0.3s;
             width: 100%;
         }
-        .instruction-box.success { background: #16a34a; }
-        .instruction-box.warning { background: #ea580c; }
+        .instruction-box.success { background: var(--psm-success-soft); color: var(--psm-success-text); border-color: var(--psm-success-border); }
+        .instruction-box.warning { background: var(--psm-warning-soft); color: var(--psm-warning-text); border-color: var(--psm-warning-border); }
         
         .video-wrapper { 
             position: relative; 
@@ -77,7 +92,7 @@
             align-items: center; 
             width: 100%; 
             min-height: 240px; 
-            background: #f3f4f6; 
+            background: var(--psm-surface-3); 
             border-radius: 0.5rem; 
             overflow: hidden; 
         }
@@ -93,11 +108,52 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            color: #9ca3af;
+            color: var(--psm-text-subtle);
             text-align: center;
         }
         .camera-placeholder svg { width: 3rem; height: 3rem; margin-bottom: 0.5rem; }
+
+        /* --- Step 9 Bright Screen Illumination (Softbox Light) --- */
+        html.psm-softbox-active,
+        body.psm-softbox-active {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            transition: background-color 0.3s ease;
+        }
+        body.psm-softbox-active .main-wrapper,
+        body.psm-softbox-active .content-area {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            transition: background-color 0.3s ease;
+        }
+        /* Keep layout geometry intact (opacity/visibility only, NO display:none) so .camera-card stays in its original right column */
+        body.psm-softbox-active .topbar,
+        body.psm-softbox-active .sidebar,
+        body.psm-softbox-active .psm-sidebar,
+        body.psm-softbox-active .page-header,
+        body.psm-softbox-active .info-card,
+        body.psm-softbox-active .upload-card,
+        body.psm-softbox-active .active-biometrics-card,
+        body.psm-softbox-active .divider,
+        body.psm-softbox-active .form-footer {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transition: opacity 0.3s ease;
+        }
+        body.psm-softbox-active .camera-card {
+            background-color: #ffffff !important;
+            border: 2px solid var(--psm-primary) !important;
+            box-shadow: 0 0 80px 20px rgba(255, 255, 255, 0.95), 0 10px 40px rgba(0, 0, 0, 0.15) !important;
+            position: relative;
+            z-index: 50;
+            transition: all 0.3s ease;
+        }
+        body.psm-softbox-active .video-wrapper {
+            box-shadow: 0 0 0 4px #ffffff, 0 0 25px rgba(37, 99, 235, 0.25);
+        }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -109,41 +165,63 @@
         ?>
         <main class="content-area">
             <div class="page-header">
-                <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-dark);">Update Face Embeddings</h2>
-                <p style="color: var(--text-muted); margin-top: 0.5rem;">Follow the camera prompts to capture all 10 required angles, or upload 10 valid photos (Max 5MB each).</p>
+                <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-dark);">Biometric Face Registration</h2>
+                <p style="color: var(--text-muted); margin-top: 0.5rem;">Follow the camera prompts to capture all 11 required angles (including face with mask), or upload valid photos (Max 5MB each).</p>
             </div>
 
             <?php if ($success_msg): ?>
-                <div style="background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; text-align: center; font-weight: 500;">
+                <div style="background-color: var(--psm-success-soft); color: var(--psm-success-text); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid var(--psm-success-border); text-align: center; font-weight: 500;">
                     <?= htmlspecialchars($success_msg) ?>
                 </div>
             <?php endif; ?>
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div style="background-color: var(--psm-danger-soft); color: var(--psm-danger); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid var(--psm-danger-border); text-align: center; font-weight: 500;">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
-            <!-- NEW: Dynamic Display of Active Embeddings & Images -->
-            <?php if ($student['has_face'] == 1): ?>
-                <div style="background-color: #eff6ff; color: #1e3a8a; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bfdbfe; font-weight: 500; display: flex; align-items: center; gap: 0.75rem;">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem; flex-shrink: 0;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <span><strong>Face Embeddings Active!</strong> Your verified biometric data is displayed below. Submitting new photos will securely overwrite these records.</span>
-                </div>
-
-                <?php if (!empty($existing_photos)): ?>
-                    <div class="card" style="margin-bottom: 2rem;">
-                        <h3 style="margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600; color: var(--text-dark); border-bottom: 1px solid var(--border-light); padding-bottom: 0.5rem;">Your Verified Photos</h3>
-                        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                            <?php foreach ($existing_photos as $photo): ?>
-                                <div style="border: 2px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; width: 80px; height: 80px;">
-                                    <!-- Using secure route without URL IDs -->
-                                    <img src="serve-image.php?file=<?= urlencode($photo) ?>" alt="Verified Face" style="width: 100%; height: 100%; object-fit: cover;">
+            <!-- Display Registered Biometric Profile (has_face == 1) -->
+            <?php if ($student && $student['has_face'] == 1): ?>
+                <div class="card active-biometrics-card" style="margin-bottom: 2rem; border-left: 4px solid var(--psm-success); background: var(--psm-surface); box-shadow: var(--psm-shadow-sm); padding: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--psm-border); padding-bottom: 1.25rem;">
+                        <div style="display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
+                            <div style="width: 100px; height: 100px; border-radius: 0.75rem; overflow: hidden; border: 2px solid var(--psm-success); box-shadow: var(--psm-shadow-sm); flex-shrink: 0; background: var(--psm-surface-2);">
+                                <img src="serve-image.php?type=reference" alt="Registered Reference Face" style="width: 100%; height: 100%; object-fit: cover;">
+                            </div>
+                            <div>
+                                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
+                                    <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--psm-text); margin: 0;"><?= htmlspecialchars($student['name'] ?? 'Student') ?></h3>
+                                    <span class="psm-badge psm-badge--success" style="font-size: 0.75rem; padding: 2px 8px; display: inline-flex; align-items: center; gap: 0.25rem;">
+                                        <svg fill="currentColor" viewBox="0 0 20 20" width="12" height="12"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                                        Active Biometrics
+                                    </span>
                                 </div>
-                            <?php endforeach; ?>
+                                <p style="margin: 0 0 0.35rem 0; color: var(--psm-text-muted); font-size: 0.9rem;">
+                                    <strong>Matric ID:</strong> <?= htmlspecialchars($matric_id) ?> &nbsp;&bull;&nbsp; <strong>Faculty:</strong> <?= htmlspecialchars($student['faculty'] ?? 'N/A') ?>
+                                </p>
+                                <p style="margin: 0; color: var(--psm-text-subtle); font-size: 0.82rem;">
+                                    Biometric anchor active and recognized for automated exam hall attendance. Submitting new photos below will overwrite these records.
+                                </p>
+                            </div>
                         </div>
                     </div>
-                <?php endif; ?>
+
+                    <?php if (!empty($existing_photos)): ?>
+                        <div>
+                            <h4 style="font-size: 0.95rem; font-weight: 600; color: var(--psm-text); margin: 0 0 0.75rem 0; display: flex; align-items: center; gap: 0.5rem;">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                Trained Biometric Angles (<?= count($existing_photos) ?> verified)
+                            </h4>
+                            <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                                <?php foreach ($existing_photos as $photo): ?>
+                                    <div style="border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; overflow: hidden; width: 72px; height: 72px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); background: var(--psm-surface-2);" title="<?= htmlspecialchars(basename($photo)) ?>">
+                                        <img src="serve-image.php?file=<?= urlencode($photo) ?>" alt="Trained Angle" style="width: 100%; height: 100%; object-fit: cover;">
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                </div>
             <?php endif; ?>
 
             <form id="studentFaceForm" action="process-student-face.php" method="post" enctype="multipart/form-data">
@@ -153,11 +231,11 @@
                         <h3 style="margin-bottom: 1.5rem; font-size: 1.125rem; font-weight: 600; color: var(--text-dark); border-bottom: 1px solid var(--border-light); padding-bottom: 0.75rem;">Your Profile Data</h3>
                         <div class="form-group">
                             <label>Full Name</label>
-                            <input type="text" value="<?= htmlspecialchars($student['name'] ?? '') ?>" disabled style="background-color: #f3f4f6;">
+                            <input type="text" value="<?= htmlspecialchars($student['name'] ?? '') ?>" disabled style="background-color: var(--psm-surface-3);">
                         </div>
                         <div class="form-group">
                             <label>Matric Number</label>
-                            <input type="text" value="<?= htmlspecialchars($matric_id) ?>" disabled style="background-color: #f3f4f6;">
+                            <input type="text" value="<?= htmlspecialchars($matric_id) ?>" disabled style="background-color: var(--psm-surface-3);">
                         </div>
                     </div>
 
@@ -178,7 +256,7 @@
                             
                             <div class="camera-controls" style="margin-top: 1rem; display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
                                 <button type="button" id="startCameraBtn" class="btn btn-outline-blue">Start Guided Capture</button>
-                                <button type="button" id="manualCaptureBtn" class="btn hidden" style="background-color: #2563eb; color: white; border: none;">Capture Now</button>
+                                <button type="button" id="manualCaptureBtn" class="btn hidden" style="background-color: var(--psm-primary); color: white; border: none;">Capture Now</button>
                                 <button type="button" id="endCameraBtn" class="btn btn-outline-gray hidden">End Camera</button>
                             </div>
                             
@@ -194,7 +272,7 @@
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                                 </div>
                                 <span class="upload-title">Upload Existing Photos</span>
-                                <span class="upload-subtitle">Requires exactly 10 photos (JPG/PNG, Max 5MB)</span>
+                                <span class="upload-subtitle">Requires 10 or 11 photos (JPG/PNG, Max 5MB)</span>
                                 <input type="file" name="photos[]" id="photos" multiple accept="image/jpeg, image/png, image/jpg" class="hidden">
                             </label>
                             <div id="uploadGallery" style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin-top: 1rem;"></div>
@@ -226,7 +304,7 @@
                 fileInput.addEventListener('change', function(e) {
                     const hiddenInputs = document.querySelectorAll('input[name="captured_faces[]"]');
                     if (hiddenInputs.length > 0 && this.files.length > 0) {
-                        alert("Switching to File Upload. Your webcam captures have been cleared.");
+                        PSM.alert("Switching to File Upload. Your webcam captures have been cleared.");
                         if (photoGallery) photoGallery.innerHTML = '';
                         hiddenInputs.forEach(input => input.remove());
                     }
@@ -293,7 +371,7 @@
             if (captureBtn) {
                 captureBtn.addEventListener('click', function() {
                     if (uploadedFilesArray.length > 0) {
-                        alert("Switching to Webcam. Your file uploads have been cleared.");
+                        PSM.alert("Switching to Webcam. Your file uploads have been cleared.");
                         uploadedFilesArray = [];
                         updateFileInput();
                         if (uploadGallery) uploadGallery.innerHTML = '';
@@ -360,33 +438,38 @@
                     errorMsg = "Validation Error: You cannot submit both webcam captures and uploaded files.";
                 } else if (capturedFaces.length === 0 && uploadedFilesArray.length === 0) {
                     hasError = true;
-                    errorMsg = "Validation Error: Please provide exactly 10 photos using either the webcam or file upload before submitting.";
-                } else if (capturedFaces.length > 0 && capturedFaces.length !== 10) {
+                    errorMsg = "Validation Error: Please capture all 11 required angles (including face with mask) or upload valid photos before submitting.";
+                } else if (capturedFaces.length > 0 && (capturedFaces.length < 10 || capturedFaces.length > 11)) {
                     hasError = true;
-                    errorMsg = `You currently have ${capturedFaces.length} webcam photos. You must capture exactly 10.`;
-                } else if (uploadedFilesArray.length > 0 && uploadedFilesArray.length !== 10) {
+                    errorMsg = `You currently have ${capturedFaces.length} webcam photos. You must capture all 11 angles (including face with mask).`;
+                } else if (uploadedFilesArray.length > 0 && (uploadedFilesArray.length < 10 || uploadedFilesArray.length > 11)) {
                     hasError = true;
-                    errorMsg = `You currently have ${uploadedFilesArray.length} uploaded photos. You must upload exactly 10.`;
+                    errorMsg = `You currently have ${uploadedFilesArray.length} uploaded photos. You must upload 10 or 11 photos.`;
                 }
                 
                 if (hasError) {
-                    alert(errorMsg);
+                    PSM.alert(errorMsg);
                     setTimeout(() => { submitBtn.disabled = false; }, 300);
                     return false;
                 }
 
                 // --- DOUBLE-CONFIRMATION FOR EXISTING USERS ---
                 if (userHasFace === 1) {
-                    const confirmOverwrite = confirm(
-                        "⚠️ WARNING: You already have face data registered.\n\n" +
-                        "Submitting these new photos will permanently delete and overwrite your existing biometric records.\n\n" +
-                        "Are you sure you want to proceed?"
-                    );
-                    
-                    if (!confirmOverwrite) {
-                        setTimeout(() => { submitBtn.disabled = false; }, 300);
-                        return false; 
-                    }
+                    PSM.confirm({
+                        title: 'Overwrite existing face data?',
+                        message: "⚠️ WARNING: You already have face data registered.\n\n" +
+                            "Submitting these new photos will permanently delete and overwrite your existing biometric records.\n\n" +
+                            "Are you sure you want to proceed?",
+                        confirmText: 'Overwrite and submit',
+                        tone: 'danger'
+                    }).then(function (confirmOverwrite) {
+                        if (!confirmOverwrite) {
+                            setTimeout(() => { submitBtn.disabled = false; }, 300);
+                            return;
+                        }
+                        HTMLFormElement.prototype.submit.call(form);
+                    });
+                    return false;
                 }
                 // ----------------------------------------------
                 
@@ -394,5 +477,6 @@
             });
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

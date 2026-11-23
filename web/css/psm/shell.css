@@ -1,0 +1,509 @@
+/* ==========================================================================
+   shell.css — the application shell: persistent sidebar, top bar, page frame.
+   Loaded LAST (after overrides.css) because it owns the page frame.
+
+   Contract: never rename or remove the ids/classes that js/sidebar.js,
+   theme.js and the per-page scripts depend on —
+     #mySidenav, #sidebarBackdrop, .backdrop.show, .sidebar.open,
+     .sidebar-header, .close-btn, .sidebar-nav, .nav-link.active,
+     .logout-link, .main-wrapper, .topbar, .topbar-left, .topbar-right,
+     .menu-btn, .page-title, .pill, .role-pill, .time-pill, .bell-btn,
+     .notif-badge, .content-area, window.openNav/closeNav().
+   ========================================================================== */
+
+/* The rail is a little wider than the token default so that no admin nav label
+   falls back to an ellipsis (measured — see _baseline/verify-shell2). */
+:root {
+    --psm-sidebar-w: 260px;
+}
+
+/* layout.css pins the drawer at 250px; shell.css loads last and owns the frame. */
+.sidebar {
+    width: var(--psm-sidebar-w);
+    background: var(--psm-sidebar-bg);
+    border-right: 1px solid var(--psm-sidebar-border);
+    -webkit-backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+    backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+}
+
+/* --- Brand block (inside .sidebar-header) --- */
+.sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--psm-sp-3);
+    padding: var(--psm-sp-3) var(--psm-sp-4);
+    min-height: var(--psm-topbar-h);
+    border-bottom: 1px solid var(--psm-sidebar-border);
+}
+
+.psm-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.psm-brand__mark {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: var(--psm-r-md);
+    background: linear-gradient(135deg, var(--psm-primary), var(--psm-secondary));
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(139, 124, 255, 0.4), var(--psm-inner-highlight);
+}
+
+.psm-brand__mark svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.psm-brand__text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    min-width: 0;
+}
+
+.sidebar-header h2.psm-brand__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--psm-sidebar-text);
+    white-space: nowrap;
+}
+
+.psm-brand__sub {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--psm-sidebar-text-dim);
+    white-space: nowrap;
+}
+
+/* --- Navigation rail --- */
+.sidebar-nav {
+    flex: 1;
+    gap: 0.15rem;
+    padding: var(--psm-sp-3);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.psm-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.psm-nav-group + .psm-nav-group {
+    margin-top: var(--psm-sp-4);
+}
+
+.psm-nav-group__label {
+    padding: 0 var(--psm-sp-3) var(--psm-sp-2);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--psm-sidebar-text-dim);
+}
+
+/* layout.css still owns the base .nav-link box; these refine it. */
+.nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--psm-r-sm);
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--psm-sidebar-text);
+    border: 1px solid transparent;
+    transition: background-color var(--psm-dur-fast) var(--psm-ease),
+                color var(--psm-dur-fast) var(--psm-ease),
+                transform var(--psm-dur-fast) var(--psm-ease),
+                border-color var(--psm-dur-fast) var(--psm-ease);
+}
+
+.nav-link:hover {
+    background-color: var(--psm-sidebar-hover);
+    color: var(--psm-primary);
+    transform: translateX(2px);
+}
+
+.nav-link:focus-visible {
+    outline: 2px solid var(--psm-primary);
+    outline-offset: -2px;
+}
+
+.nav-link.active {
+    background-color: var(--psm-primary-soft);
+    border: 1px solid var(--psm-primary-ring);
+    color: var(--psm-primary);
+    font-weight: 600;
+    box-shadow: var(--psm-inner-highlight);
+    position: relative;
+}
+
+.nav-link.active:hover {
+    background-color: var(--psm-sidebar-active);
+    color: var(--psm-primary-hover);
+    transform: translateX(2px);
+}
+
+.nav-link.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 20px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, var(--psm-primary), var(--psm-secondary));
+}
+
+.nav-link .psm-nav-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex: none;
+    opacity: 0.78;
+    transition: transform var(--psm-dur-fast) var(--psm-ease),
+                opacity var(--psm-dur-fast) var(--psm-ease);
+}
+
+.nav-link:hover .psm-nav-icon,
+.nav-link.active .psm-nav-icon {
+    opacity: 1;
+    transform: scale(1.08);
+}
+
+.nav-link__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Signed-in identity --- */
+.psm-sidebar-user {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: var(--psm-sp-2) var(--psm-sp-3) 0;
+    padding: 0.6rem 0.65rem;
+    border: 1px solid var(--psm-sidebar-border);
+    border-radius: var(--psm-r-sm);
+    background: var(--psm-sidebar-bg-2);
+    min-width: 0;
+}
+
+.psm-sidebar-user__avatar {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--psm-brand-solid);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.psm-sidebar-user__meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.2;
+}
+
+.psm-sidebar-user__name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--psm-sidebar-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.psm-sidebar-user__role {
+    font-size: 0.7rem;
+    color: var(--psm-sidebar-text-dim);
+    text-transform: capitalize;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Logout pinned to the bottom of the rail --- */
+.logout-link {
+    margin-top: auto;
+    color: var(--psm-sidebar-text);
+    border-top: 1px solid var(--psm-sidebar-border);
+    border-radius: 0;
+    padding-top: 0.75rem;
+    padding-bottom: 0.35rem;
+}
+
+.logout-link:hover {
+    background-color: transparent;
+    color: var(--psm-danger);
+}
+
+/* --- Top bar --- */
+.topbar {
+    min-height: var(--psm-topbar-h);
+    padding: 0 var(--psm-sp-5);
+    gap: var(--psm-sp-4);
+    background-color: var(--psm-surface-glass);
+    border-bottom: 1px solid var(--psm-border);
+    -webkit-backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+    backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+}
+
+.topbar-left {
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.topbar-right {
+    gap: 0.6rem;
+    flex: none;
+}
+
+.topbar .menu-btn,
+.topbar .bell-btn {
+    display: inline-grid;
+    place-items: center;
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--psm-r-sm);
+    color: var(--psm-text-muted);
+    transition: background-color var(--psm-dur-fast) var(--psm-ease),
+                color var(--psm-dur-fast) var(--psm-ease);
+}
+
+.topbar .menu-btn:hover,
+.topbar .bell-btn:hover {
+    background-color: var(--psm-surface-2);
+    color: var(--psm-text);
+}
+
+.topbar .page-title {
+    font-size: 1.06rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    color: var(--psm-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.topbar .pill {
+    background-color: var(--psm-surface-2);
+    border: 1px solid var(--psm-border);
+    color: var(--psm-text-muted);
+    border-radius: var(--psm-r-pill);
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.topbar .role-pill {
+    color: var(--psm-primary-soft-text);
+    background-color: var(--psm-primary-soft);
+    border-color: var(--psm-primary-ring);
+}
+
+.topbar .notif-badge {
+    background-color: var(--psm-danger);
+    border-color: var(--psm-surface);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- Page frame --- */
+.content-area {
+    max-width: var(--psm-content-max);
+    padding: var(--psm-sp-5) var(--psm-sp-5) var(--psm-sp-10);
+}
+
+@media (min-width: 768px) {
+    .content-area {
+        padding-left: var(--psm-sp-6);
+        padding-right: var(--psm-sp-6);
+    }
+}
+
+/* === Desktop: collapsible rail and responsive frame === */
+@media (min-width: 1024px) {
+    #sidebarBackdrop {
+        display: none !important;
+    }
+
+    .sidebar {
+        transform: none;
+        width: var(--psm-sidebar-w);
+        border-right: 1px solid var(--psm-sidebar-border);
+        box-shadow: none;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .main-wrapper {
+        margin-left: var(--psm-sidebar-w);
+        transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Collapsed state on desktop */
+    html.psm-sidebar-collapsed .sidebar,
+    body.psm-sidebar-collapsed .sidebar {
+        transform: translateX(-100%);
+    }
+
+    html.psm-sidebar-collapsed .main-wrapper,
+    body.psm-sidebar-collapsed .main-wrapper {
+        margin-left: 0;
+    }
+
+    /* Always display the menu button in topbar and close/collapse in sidebar */
+    .topbar .menu-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .sidebar .close-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+}
+
+/* dashboard.php declares .stats-grid as `auto-fit, minmax(180px, 1fr)` in its
+   own <style>; once the rail is on screen the sixth KPI tile wrapped to a
+   second row. Lowering the floor restores the single row of six. */
+.stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+/* --- Live notification popup (topbar.php) ---------------------------------
+   The popup used to be styled with an inline cssText string of light colours,
+   so it stayed white in dark mode. Layout and theme now live here; the script
+   keeps owning transform/opacity for the swipe gestures. */
+.psm-notif-popup {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: min(380px, calc(100vw - 40px));
+    padding: 0.85rem 1.1rem;
+    background: var(--psm-surface);
+    color: var(--psm-text);
+    border: 1px solid var(--psm-border);
+    border-left: 4px solid var(--psm-primary);
+    border-radius: var(--psm-r-md);
+    box-shadow: var(--psm-shadow-lg);
+    font-family: var(--psm-font);
+    font-size: 0.9rem;
+    font-weight: 600;
+    z-index: var(--psm-z-toast);
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+
+.psm-notif-popup__icon {
+    display: flex;
+    flex: none;
+    color: var(--psm-primary);
+}
+
+.psm-notif-popup__icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.psm-notif-popup__text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* --- Responsive refinements -----------------------------------------------
+   The legacy sheets declare breakpoints but always as min-width, and the
+   topbar used to drop the page title below 640px while keeping the clock.
+   Orientation wins over the clock on a phone-width bar. */
+@media (max-width: 639px) {
+    .topbar {
+        padding: 0 var(--psm-sp-4);
+        gap: var(--psm-sp-2);
+    }
+
+    .topbar .page-title {
+        display: block;
+        font-size: 0.95rem;
+    }
+
+    .topbar .time-pill {
+        display: none;
+    }
+
+    /* The role is repeated in the drawer's identity card, so the pill yields
+       its space to the page title on a phone-width bar. */
+    .topbar .role-pill {
+        display: none;
+    }
+
+    .content-area {
+        padding: var(--psm-sp-4) var(--psm-sp-4) var(--psm-sp-8);
+    }
+}
+
+/* Drawer mode: every entry gets a comfortable touch target. */
+@media (max-width: 1023px) {
+    .nav-link {
+        padding: 0.7rem 0.75rem;
+    }
+}
+
+/* camera-management.php clips RTSP URLs at a fixed width with no affordance;
+   an ellipsis at least tells the user the value continues. */
+.rtsp-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* --- Print: the frame is not part of the document --- */
+@media print {
+    .sidebar,
+    .backdrop,
+    #sidebarBackdrop,
+    .topbar {
+        display: none !important;
+    }
+
+    .main-wrapper {
+        margin-left: 0 !important;
+    }
+
+    .content-area {
+        max-width: none;
+        padding: 0;
+    }
+}

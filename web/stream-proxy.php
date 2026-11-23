@@ -8,7 +8,7 @@ while (ob_get_level() > 0) { @ob_end_clean(); }
 session_write_close();
 
 $cam_id = isset($_GET['cam']) ? intval($_GET['cam']) : 0;
-$pythonPort = '5005'; 
+$pythonPort = '5002'; 
 $url = "http://central_ai_engine:" . $pythonPort . "/video_feed/" . $cam_id;
 
 header("Content-Type: multipart/x-mixed-replace; boundary=frame");

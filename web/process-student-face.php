@@ -43,8 +43,8 @@ $uploaded_any = false;
 
 if ($has_files) {
     $total_files = count($_FILES['photos']['name']);
-    if ($total_files !== 10) {
-        $_SESSION['error_msg'] = "Please upload exactly 10 photos. You uploaded $total_files.";
+    if ($total_files < 10 || $total_files > 11) {
+        $_SESSION['error_msg'] = "Please upload 10 or 11 photos (including face with mask). You uploaded $total_files.";
         header("Location: face-registration-student.php");
         exit();
     }
@@ -60,11 +60,15 @@ if ($has_files) {
 }
 
 if ($has_webcam) {
+    $total_webcam = count($_POST['captured_faces']);
+    $timestamp = time();
     foreach ($_POST['captured_faces'] as $index => $base64_string) {
         $image_parts = explode(";base64,", $base64_string);
         if (count($image_parts) == 2) {
             $image_base64 = base64_decode($image_parts[1]);
-            $file_name = 'webcam_' . time() . '_' . $index . '.jpg';
+            // Step 11 is index 10 (or if 11th image, it represents the mask face capture)
+            $is_mask = ($index === 10 || ($total_webcam === 11 && $index === 10));
+            $file_name = 'webcam_' . $timestamp . '_' . sprintf('%02d', $index) . ($is_mask ? '_mask.jpg' : '.jpg');
             file_put_contents($target_dir . $file_name, $image_base64);
             $uploaded_any = true;
         }
@@ -85,6 +89,7 @@ if ($uploaded_any) {
     curl_exec($ch);
     curl_close($ch);
 
+    unset($_SESSION['user_avatar_base64']);
     $_SESSION['success_msg'] = "Your photos have been submitted and are processing in the background. You will receive a notification once verified.";
 } else {
     $_SESSION['error_msg'] = "Registration failed. No valid images were received.";

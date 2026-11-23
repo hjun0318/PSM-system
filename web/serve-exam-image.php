@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id'])) {
     header("HTTP/1.0 403 Forbidden");
     exit("403 Forbidden: You are not logged in.");
 }
+session_write_close();
 
 if (!isset($_GET['sid']) || !isset($_GET['file'])) {
     header("HTTP/1.0 400 Bad Request");

@@ -95,6 +95,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Course Offering Management</title>
@@ -103,48 +104,50 @@
     <script src="js/sidebar.js"></script>
     <style>
         .page-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; }
-        .page-title { font-size: 1.5rem; font-weight: 700; margin: 0; color: #111827; }
+        .page-title { font-size: 1.5rem; font-weight: 700; margin: 0; color: var(--psm-text); }
         
-        .card { background: #ffffff; border-radius: 1rem; border: 1px solid #e5e7eb; padding: 2rem; margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        .card-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 1.5rem 0; border-bottom: 1px solid #f3f4f6; padding-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;}
+        .card { background: var(--psm-surface); border-radius: 1rem; border: 1px solid var(--psm-border); padding: 2rem; margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .card-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 1.5rem 0; border-bottom: 1px solid var(--psm-surface-3); padding-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;}
         
         .filter-row { display: flex; gap: 1.5rem; align-items: flex-end; flex-wrap: wrap; }
         .form-group { display: flex; flex-direction: column; gap: 0.5rem; min-width: 250px; }
-        .form-group label { font-size: 0.85rem; font-weight: 600; color: #4b5563; text-transform: uppercase; }
-        .form-control { padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-family: inherit; font-size: 0.95rem; background: #fff;}
+        .form-group label { font-size: 0.85rem; font-weight: 600; color: var(--psm-text-muted); text-transform: uppercase; }
+        .form-control { padding: 0.75rem; border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; font-family: inherit; font-size: 0.95rem; background: var(--psm-surface);}
         
         .search-container { position: relative; width: 100%; max-width: 400px; margin-bottom: 1.5rem; }
-        .search-input { width: 100%; padding: 0.6rem 1rem 0.6rem 2.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.95rem; box-sizing: border-box; }
-        .search-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: #9ca3af; }
+        .search-input { width: 100%; padding: 0.6rem 1rem 0.6rem 2.5rem; border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; font-size: 0.95rem; box-sizing: border-box; }
+        .search-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--psm-text-subtle); }
 
-        .btn { padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; border: none; font-size: 0.95rem; transition: all 0.2s; display: inline-flex; align-items: center; gap: 0.5rem; }
-        .btn-blue { background: #2563eb; color: #ffffff; }
-        .btn-blue:hover { background: #1d4ed8; }
-        .btn-outline { background: #ffffff; border: 1px solid #d1d5db; color: #374151; }
-        .btn-outline:hover { background: #f9fafb; }
+        .btn { padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer; border: none; font-size: 0.95rem; transition: all var(--psm-dur-fast) var(--psm-ease); display: inline-flex; align-items: center; gap: 0.5rem; }
+        .btn-blue { background: var(--psm-primary); color: #ffffff; }
+        .btn-blue:hover { background: var(--psm-primary-hover); transform: translateY(-1px); }
+        .btn-outline { background: var(--psm-surface); border: 1px solid var(--psm-border-strong); color: var(--psm-text); }
+        .btn-outline:hover { background: var(--psm-surface-2); transform: translateY(-1px); }
         
-        .btn-icon { padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; justify-content: center; }
-        .btn-edit { color: #2563eb; background: #eff6ff; }
-        .btn-edit:hover { background: #dbeafe; }
-        .btn-delete { color: #dc2626; background: #fef2f2; }
-        .btn-delete:hover { background: #fee2e2; }
+        .btn-icon { padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-edit { color: var(--psm-primary); background: var(--psm-primary-soft); }
+        .btn-edit:hover { background: var(--psm-primary-ring); transform: scale(1.05); }
+        .btn-delete { color: var(--psm-danger); background: var(--psm-danger-soft); }
+        .btn-delete:hover { background: var(--psm-danger-border); transform: scale(1.05); }
         
         .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; max-height: 400px; overflow-y: auto; padding-right: 0.5rem; }
-        .course-checkbox-item { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; transition: background 0.2s; cursor: pointer; background: #ffffff; }
-        .course-checkbox-item:hover { background: #f9fafb; }
-        .course-checkbox-item.checked { border-color: #93c5fd; box-shadow: 0 0 0 1px #93c5fd; background: #eff6ff; }
+        .course-checkbox-item { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; border: 1px solid var(--psm-border); border-radius: 0.75rem; transition: all 0.2s; cursor: pointer; background: var(--psm-surface); }
+        .course-checkbox-item:hover { background: var(--psm-surface-2); transform: translateY(-2px); }
+        .course-checkbox-item.checked { border-color: var(--psm-primary); box-shadow: 0 0 0 1px var(--psm-primary); background: var(--psm-primary-soft); }
         .course-checkbox-item input[type="checkbox"] { width: 1.2rem; height: 1.2rem; cursor: pointer; }
-        .course-code { font-weight: 700; color: #111827; }
-        .course-name { color: #4b5563; font-size: 0.9rem; }
+        .course-code { font-weight: 700; color: var(--psm-text); }
+        .course-name { color: var(--psm-text-muted); font-size: 0.9rem; }
 
-        .offered-course-card { border: 1px solid #e5e7eb; border-radius: 0.75rem; margin-bottom: 1.5rem; overflow: hidden; background: #ffffff; }
-        .offered-course-header { background: #f8fafc; padding: 1.25rem 1.5rem; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; }
+        .offered-course-card { border: 1px solid var(--psm-border); border-radius: 0.75rem; margin-bottom: 1.5rem; overflow: hidden; background: var(--psm-surface); transition: transform 0.2s, box-shadow 0.2s; }
+        .offered-course-card:hover { box-shadow: var(--psm-shadow-md); }
+        .offered-course-header { background: var(--psm-surface-2); padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--psm-border); display: flex; justify-content: space-between; align-items: center; }
         .section-list { list-style: none; padding: 0; margin: 0; }
-        .section-item { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid #f3f4f6; }
+        .section-item { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--psm-surface-3); }
         .section-item:last-child { border-bottom: none; }
-        .section-badge { background: #eff6ff; color: #1e40af; padding: 0.35rem 0.85rem; border-radius: 9999px; font-weight: 600; font-size: 0.85rem; }
-        .add-section-row { padding: 1rem 1.5rem; background: #ffffff; text-align: center; }
+        .section-badge { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); border: 1px solid var(--psm-primary-ring); padding: 0.35rem 0.85rem; border-radius: 9999px; font-weight: 600; font-size: 0.85rem; }
+        .add-section-row { padding: 1rem 1.5rem; background: var(--psm-surface); text-align: center; }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -183,17 +186,17 @@
             </div>
 
             <!-- Manage Available Courses Form -->
-            <form action="course-offering-management.php" method="POST" class="card" id="managePanel" style="display: none; border: 2px solid #bfdbfe; background: #f8fafc;">
+            <form action="course-offering-management.php" method="POST" class="card" id="managePanel" style="display: none; border: 2px solid var(--psm-primary-soft); background: var(--psm-surface-2);">
                 <input type="hidden" name="action" value="save_offerings">
                 <input type="hidden" name="semester_id" value="<?= $active_sem_id ?>">
 
-                <div class="card-title" style="border-bottom-color: #e2e8f0;">
+                <div class="card-title" style="border-bottom-color: var(--psm-border);">
                     <span>Available Courses for <?= htmlspecialchars($active_sem['academic_year']) ?> — Semester <?= htmlspecialchars($active_sem['semester_no']) ?></span>
                 </div>
                 
-                <div class="search-container">
-                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <input type="text" id="courseSearch" class="search-input" placeholder="Search by course code or name...">
+                <div class="psm-search" style="max-width: 420px; width: 100%; margin-bottom: 1.5rem;">
+                    <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="courseSearch" class="psm-input" placeholder="Search by course code or name..." aria-label="Search by course code or name">
                 </div>
 
                 <div class="course-grid">
@@ -209,20 +212,31 @@
                     <?php endforeach; ?>
                 </div>
 
-                <div style="text-align: right; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
+                <div style="text-align: right; border-top: 1px solid var(--psm-border); padding-top: 1rem;">
                     <button type="submit" class="btn btn-blue">Save Course Selection</button>
                 </div>
             </form>
 
             <!-- Sections Management -->
-            <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; color: #111827;">
+            <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--psm-text);">
                 Courses Offered in <?= htmlspecialchars($active_sem['academic_year']) ?> — Semester <?= htmlspecialchars($active_sem['semester_no']) ?>
             </h2>
 
+            <!-- Search Offered Courses & Sections -->
+            <?php if(!empty($offered_courses)): ?>
+            <div class="psm-search" style="max-width: 440px; width: 100%; margin-bottom: 1.5rem;">
+                <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <input type="text" id="offeredCourseSearch" class="psm-input" placeholder="Search offered courses or section numbers..." aria-label="Search offered courses or section numbers">
+            </div>
+            <div id="noOfferedMatch" style="display: none; padding: 2.5rem; text-align: center; background: var(--psm-surface); border-radius: 1rem; border: 1px dashed var(--psm-border-strong); color: var(--psm-text-muted); margin-bottom: 1.5rem;">
+                <p style="font-size: 1rem; font-weight: 500; color: var(--psm-text); margin: 0;">No offered courses or sections match your search.</p>
+            </div>
+            <?php endif; ?>
+
             <?php if(empty($offered_courses)): ?>
-                <div style="padding: 3rem; text-align: center; background: #ffffff; border-radius: 1rem; border: 1px dashed #d1d5db; color: #6b7280;">
+                <div style="padding: 3rem; text-align: center; background: var(--psm-surface); border-radius: 1rem; border: 1px dashed var(--psm-border-strong); color: var(--psm-text-muted);">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="48" height="48" style="margin: 0 auto 1rem auto; opacity: 0.5;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-                    <p style="font-size: 1.1rem; font-weight: 500; color: #374151;">No courses have been added to this semester yet.</p>
+                    <p style="font-size: 1.1rem; font-weight: 500; color: var(--psm-text);">No courses have been added to this semester yet.</p>
                     <p style="margin-top: 0.5rem; font-size: 0.95rem;">Click "Manage Available Courses" above to select which courses are running this semester.</p>
                 </div>
             <?php else: ?>
@@ -230,8 +244,8 @@
                 <div class="offered-course-card">
                     <div class="offered-course-header">
                         <div>
-                            <span style="font-weight: 800; color: #0f172a; margin-right: 0.5rem; font-size: 1.1rem;"><?= htmlspecialchars($code) ?></span>
-                            <span style="color: #475569; font-weight: 600;"><?= htmlspecialchars($data['course_name']) ?></span>
+                            <span style="font-weight: 800; color: var(--psm-text); margin-right: 0.5rem; font-size: 1.1rem;"><?= htmlspecialchars($code) ?></span>
+                            <span style="color: var(--psm-neutral-text); font-weight: 600;"><?= htmlspecialchars($data['course_name']) ?></span>
                         </div>
                     </div>
                     <ul class="section-list">
@@ -250,7 +264,7 @@
                         <?php endforeach; ?>
                     </ul>
                     <div class="add-section-row">
-                        <button type="button" class="btn btn-outline" onclick="addSection('<?= htmlspecialchars($code) ?>')" style="border-style: dashed; width: 100%; justify-content: center; color: #6b7280;">+ Add Section</button>
+                        <button type="button" class="btn btn-outline" onclick="addSection('<?= htmlspecialchars($code) ?>')" style="border-style: dashed; width: 100%; justify-content: center; color: var(--psm-text-muted);">+ Add Section</button>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -275,43 +289,83 @@
             panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
         }
 
-        // Live Search Filter for Courses
-        document.getElementById('courseSearch').addEventListener('input', function(e) {
-            const term = e.target.value.toLowerCase();
-            document.querySelectorAll('.course-checkbox-item').forEach(item => {
-                const text = item.textContent.toLowerCase();
-                item.style.display = text.includes(term) ? 'flex' : 'none';
+        // Live Search Filter for Courses in Catalog
+        const catalogSearch = document.getElementById('courseSearch');
+        if (catalogSearch) {
+            catalogSearch.addEventListener('input', function(e) {
+                const term = e.target.value.toLowerCase().trim();
+                document.querySelectorAll('.course-checkbox-item').forEach(item => {
+                    const text = item.textContent.toLowerCase();
+                    item.style.display = (!term || text.includes(term)) ? 'flex' : 'none';
+                });
             });
-        });
+        }
 
-        // Form Action Handlers using native JS prompt/confirm for simplicity
+        // Live Search Filter for Offered Courses & Sections
+        const offeredSearch = document.getElementById('offeredCourseSearch');
+        if (offeredSearch) {
+            offeredSearch.addEventListener('input', function(e) {
+                const term = e.target.value.toLowerCase().trim();
+                let matchCount = 0;
+                document.querySelectorAll('.offered-course-card').forEach(card => {
+                    const text = card.textContent.toLowerCase();
+                    const matches = !term || text.includes(term);
+                    card.style.display = matches ? 'block' : 'none';
+                    if (matches) matchCount++;
+                });
+                const noMatch = document.getElementById('noOfferedMatch');
+                if (noMatch) {
+                    noMatch.style.display = (matchCount === 0 && term !== '') ? 'block' : 'none';
+                }
+            });
+        }
+
+        // Form Action Handlers using the design-system prompt/confirm dialogs
         function addSection(courseCode) {
-            const num = prompt(`Enter new section number for ${courseCode}:`);
-            if (num !== null && num.trim() !== '') {
+            PSM.prompt({
+                title: 'Add section',
+                label: 'New section number',
+                message: `Enter new section number for ${courseCode}:`,
+                confirmText: 'Add section'
+            }).then(function (num) {
+                if (num === null || num.trim() === '') { return; }
                 document.getElementById('actionType').value = 'add_section';
                 document.getElementById('actionCourseCode').value = courseCode;
                 document.getElementById('actionSectionCode').value = parseInt(num);
                 document.getElementById('actionForm').submit();
-            }
+            });
         }
 
         function editSection(sectionId, currentNum) {
-            const num = prompt("Edit section number:", currentNum);
-            if (num !== null && num.trim() !== '' && num != currentNum) {
+            PSM.prompt({
+                title: 'Edit section',
+                label: 'Section number',
+                message: 'Edit section number:',
+                value: currentNum,
+                confirmText: 'Save section'
+            }).then(function (num) {
+                if (num === null || num.trim() === '' || num == currentNum) { return; }
                 document.getElementById('actionType').value = 'edit_section';
                 document.getElementById('actionSectionId').value = sectionId;
                 document.getElementById('actionSectionCode').value = parseInt(num);
                 document.getElementById('actionForm').submit();
-            }
+            });
         }
 
         function deleteSection(sectionId) {
-            if (confirm("Are you sure you want to delete this section? This cannot be undone.")) {
+            PSM.confirm({
+                title: 'Delete this section?',
+                message: "Are you sure you want to delete this section? This cannot be undone.",
+                confirmText: 'Delete',
+                tone: 'danger'
+            }).then(function (ok) {
+                if (!ok) { return; }
                 document.getElementById('actionType').value = 'delete_section';
                 document.getElementById('actionSectionId').value = sectionId;
                 document.getElementById('actionForm').submit();
-            }
+            });
         }
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

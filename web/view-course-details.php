@@ -48,6 +48,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Course Details - Face Recognition Attendance</title>
@@ -60,14 +61,15 @@
         .grid-layout { display: grid; grid-template-columns: 1fr; gap: 2rem; margin-top: 1.5rem; }
         @media (min-width: 1024px) { .grid-layout { grid-template-columns: 1fr 1fr; } }
         
-        .card-header-title { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-light); background-color: #fafafa; border-radius: 1rem 1rem 0 0; }
-        .card-header-title h3 { font-size: 1.125rem; font-weight: 700; color: var(--text-dark); margin: 0; }
+        .card-header-title { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--psm-border); background-color: var(--psm-surface-2); border-radius: 1rem 1rem 0 0; }
+        .card-header-title h3 { font-size: 1.125rem; font-weight: 700; color: var(--psm-text); margin: 0; }
         
         /* OVERRIDES: Prevent table overflow forcing a horizontal scroll */
         .grid-column-wrapper { min-width: 0; width: 100%; }
         .details-table { min-width: 100% !important; table-layout: fixed; }
         .details-table th, .details-table td { word-wrap: break-word; white-space: normal; overflow-wrap: break-word; }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -81,17 +83,17 @@
         <main class="content-area">
             
             <div class="create-header" style="display: flex; align-items: center; margin-bottom: 2rem;">
-                <a href="course-management.php" class="back-btn" style="display: inline-flex; align-items: center; color: var(--text-muted); text-decoration: none; font-weight: 500; transition: color 0.2s;">
+                <a href="course-management.php" class="back-btn" style="display: inline-flex; align-items: center; color: var(--psm-text-muted); text-decoration: none; font-weight: 500; transition: color 0.2s;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem; margin-right: 0.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     Back to Courses
                 </a>
             </div>
 
             <div>
-                <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-dark);">
+                <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--psm-text);">
                     <?= htmlspecialchars($course['course_code']) ?> - <?= htmlspecialchars($course['course_name']) ?>
                 </h2>
-                <p style="color: var(--text-muted); margin-top: 0.25rem;">Manage enrolled students and attached examination sessions for this course.</p>
+                <p style="color: var(--psm-text-muted); margin-top: 0.25rem;">Manage enrolled students and attached examination sessions for this course.</p>
             </div>
 
             <div class="grid-layout">
@@ -119,7 +121,7 @@
                                             <td class="font-medium"><?= htmlspecialchars($s['name']) ?></td>
                                             <td><span style="color: var(--text-muted);"><?= strtoupper(htmlspecialchars($s['matric_id'])) ?></span></td>
                                             <td class="text-right">
-                                                <form method="POST" onsubmit="return confirm('Remove this student from the course?');" style="margin: 0; display: inline-block;">
+                                                <form method="POST" onsubmit="return PSM.ask(event,{title:'Remove this student?',message:'Remove this student from the course?',confirmText:'Remove',tone:'danger',submit:this})" style="margin: 0; display: inline-block;">
                                                     <input type="hidden" name="matric_id" value="<?= $s['matric_id'] ?>">
                                                     <button type="submit" name="remove_student" class="btn-icon btn-delete" title="Remove Student">
                                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -167,13 +169,13 @@
                                                 <?php if(strtolower($e['status']) == 'active'): ?>
                                                     <span class="status-pill status-success">Active</span>
                                                 <?php elseif(strtolower($e['status']) == 'ended'): ?>
-                                                    <span class="status-pill" style="background-color: #e5e7eb; color: #4b5563;">Ended</span>
+                                                    <span class="status-pill" style="background-color: var(--psm-border); color: var(--psm-text-muted);">Ended</span>
                                                 <?php else: ?>
-                                                    <span class="status-pill" style="background-color: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;">Upcoming</span>
+                                                    <span class="status-pill" style="background-color: var(--psm-primary-soft); color: var(--psm-primary); border: 1px solid var(--psm-primary-soft);">Upcoming</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-right">
-                                                <form method="POST" onsubmit="return confirm('Delete this exam session entirely? This will remove all associated attendance records.');" style="margin: 0; display: inline-block;">
+                                                <form method="POST" onsubmit="return PSM.ask(event,{title:'Delete this exam session?',message:'Delete this exam session entirely? This will remove all associated attendance records.',confirmText:'Delete',tone:'danger',submit:this})" style="margin: 0; display: inline-block;">
                                                     <input type="hidden" name="session_id" value="<?= $e['session_id'] ?>">
                                                     <button type="submit" name="delete_exam" class="btn-icon btn-delete" title="Delete Exam Session">
                                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -196,5 +198,6 @@
             </div>
         </main>
     </div>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

@@ -11,12 +11,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     const fileInput = document.getElementById('photos');
     const uploadGallery = document.getElementById('uploadGallery');
 
-    // --- Softbox Screen Light Element ---
-    const softboxLight = document.createElement('div');
-    softboxLight.id = "softboxLight";
-    softboxLight.style.cssText = "position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: #ffffff; z-index: 900; display: none; opacity: 0.95;";
-    document.body.appendChild(softboxLight);
-
     let videoStream = null;
     let captureState = 0; 
     let modelsLoaded = false;
@@ -24,7 +18,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     let holdCounter = 0;
     const REQUIRED_HOLDS = 5; 
 
-    // --- 10-STEP SEQUENCE LOGIC ---
+    // --- 11-STEP SEQUENCE LOGIC (INCLUDING FACE WITH MASK) ---
     const CAPTURE_STEPS = [
         { title: "1. Straight Front", msg: "Look straight at the camera", check: (y, p) => y > 0.35 && y < 0.65 },
         { title: "2. Slight Left", msg: "Turn head SLIGHTLY left (~15°)", check: (y, p) => y >= 0.55 && y <= 0.75 },
@@ -34,8 +28,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         { title: "6. Look Down", msg: "Tilt head slightly DOWN", check: (y, p) => p > 0.37 },
         { title: "7. Look Up", msg: "Tilt head slightly UP", check: (y, p) => p < 0.25 },
         { title: "8. Dim Light", msg: "Dim room lights. Look straight.", manual: true },
-        { title: "9. Bright Light", msg: "Look straight. Screen will flash bright white.", manual: true },
-        { title: "10. Glasses On", msg: "Put on your glasses (if any) and look straight.", manual: true } 
+        { title: "9. Bright Light", msg: "Look straight. Screen is illuminated bright white.", manual: true },
+        { title: "10. Glasses On", msg: "Put on your glasses (if any) and look straight.", manual: true },
+        { title: "11. Face with Mask", msg: "Wear your face mask (or cover nose & mouth) and look straight.", manual: true }
     ];
 
     // --- STRICT UPLOAD VALIDATION ---
@@ -43,8 +38,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         uploadGallery.innerHTML = ''; 
         const files = event.target.files;
         
-        if (files.length > 10) {
-            alert("Please upload exactly 10 photos.");
+        if (files.length < 10 || files.length > 11) {
+            PSM.alert("Please upload 10 or 11 photos (including face with mask).");
             fileInput.value = ''; 
             return;
         }
@@ -52,7 +47,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
             if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type) || file.size > 5242880) {
-                alert(`File "${file.name}" is invalid or exceeds 5MB.`);
+                PSM.alert(`File "${file.name}" is invalid or exceeds 5MB.`);
                 fileInput.value = '';
                 uploadGallery.innerHTML = '';
                 return;
@@ -73,39 +68,45 @@ document.addEventListener('DOMContentLoaded', async function() {
     // --- PRE-CAPTURE INSTRUCTION MODAL ---
     function showPreCaptureInstructions(onConfirm) {
         const modalOverlay = document.createElement('div');
-        modalOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);';
+        modalOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:var(--psm-overlay, rgba(0,0,0,0.6));z-index:9999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);animation: psm-fade-in 0.25s ease;';
         
         const modalBox = document.createElement('div');
-        modalBox.style.cssText = 'background:#ffffff;padding:2rem;border-radius:1rem;max-width:500px;width:90%;box-shadow:0 10px 25px rgba(0,0,0,0.2);text-align:center;';
+        modalBox.style.cssText = 'background:var(--psm-surface-solid, #ffffff);border:1px solid var(--psm-border);color:var(--psm-text);padding:2rem;border-radius:1rem;max-width:500px;width:90%;box-shadow:var(--psm-shadow-xl);text-align:center;animation: psm-modal-pop 0.3s cubic-bezier(0.16, 1, 0.3, 1);';
         
         modalBox.innerHTML = `
-            <h3 style="font-size:1.5rem;font-weight:700;margin-bottom:0.5rem;color:#111827;">Preparation Guide</h3>
-            <p style="color:#6b7280;margin-bottom:1.5rem;font-size:0.95rem;">Please follow these rules for highly accurate face recognition.</p>
+            <h3 style="font-size:1.5rem;font-weight:700;margin-bottom:0.5rem;color:var(--psm-text);">Preparation Guide</h3>
+            <p style="color:var(--psm-text-muted);margin-bottom:1.5rem;font-size:0.95rem;">Please follow these steps for highly accurate exam face recognition.</p>
             
-            <div style="display:flex;justify-content:space-around;margin-bottom:1.5rem;background:#f3f4f6;padding:1rem;border-radius:0.75rem;">
+            <div style="display:flex;justify-content:space-around;margin-bottom:1.5rem;background:var(--psm-surface-2);border:1px solid var(--psm-border);padding:1rem;border-radius:0.75rem;">
                 <div style="text-align:center; flex: 1;">
-                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">😷❌</div>
-                    <p style="font-size:0.8rem;font-weight:700;color:#374151;">No Masks</p>
+                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">👤✨</div>
+                    <p style="font-size:0.8rem;font-weight:700;color:var(--psm-text);">Clear Face<br><span style="font-weight:400;font-size:0.7rem;color:var(--psm-text-muted);">(Steps 1-9)</span></p>
                 </div>
-                <div style="text-align:center; flex: 1; border-left:1px solid #d1d5db; border-right:1px solid #d1d5db;">
-                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">🧢❌</div>
-                    <p style="font-size:0.8rem;font-weight:700;color:#374151;">No Hats</p>
+                <div style="text-align:center; flex: 1; border-left:1px solid var(--psm-border); border-right:1px solid var(--psm-border);">
+                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">👓</div>
+                    <p style="font-size:0.8rem;font-weight:700;color:var(--psm-text);">With Glasses<br><span style="font-weight:400;font-size:0.7rem;color:var(--psm-text-muted);">(Step 10)</span></p>
                 </div>
                 <div style="text-align:center; flex: 1;">
-                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">👓❌</div>
-                    <p style="font-size:0.8rem;font-weight:700;color:#374151;">No Glasses<br><span style="font-weight:400;font-size:0.7rem;">(Steps 1-9)</span></p>
+                    <div style="font-size:2.5rem; margin-bottom:0.25rem;">😷</div>
+                    <p style="font-size:0.8rem;font-weight:700;color:var(--psm-text);">With Mask<br><span style="font-weight:400;font-size:0.7rem;color:var(--psm-text-muted);">(Step 11)</span></p>
                 </div>
             </div>
             
-            <ul style="text-align:left;color:#4b5563;font-size:0.95rem;line-height:1.6;margin-bottom:1.5rem;padding-left:1.5rem;">
+            <ul style="text-align:left;color:var(--psm-text);font-size:0.95rem;line-height:1.6;margin-bottom:1.5rem;padding-left:1.5rem;">
                 <li>Ensure you are in a <strong>well-lit environment</strong>.</li>
-                <li>Remove your glasses for the first 9 steps to allow the AI to map your eyes.</li>
-                <li>You will be prompted to wear your glasses again for Step 10.</li>
+                <li>Keep your face unobstructed for the initial angle captures (Steps 1-9).</li>
+                <li>You will be prompted to wear glasses for Step 10 (if you wear them).</li>
+                <li>For <strong>Step 11</strong>, put on your face mask or cover your nose and mouth like standard exam hall conditions.</li>
             </ul>
             
-            <button id="confirmInstructionBtn" style="background:#2563eb;color:#ffffff;width:100%;padding:0.75rem;border-radius:0.5rem;border:none;font-size:1.05rem;font-weight:600;cursor:pointer;transition:background 0.2s;">
-                I Understand, Start Camera
-            </button>
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                <button id="confirmInstructionBtn" class="psm-btn psm-btn--primary" style="width:100%;padding:0.75rem;font-size:1rem;font-weight:600;cursor:pointer;">
+                    I Understand, Start Camera
+                </button>
+                <button id="cancelInstructionBtn" type="button" class="psm-btn psm-btn--secondary" style="width:100%;padding:0.75rem;font-size:1rem;font-weight:600;cursor:pointer;">
+                    Cancel
+                </button>
+            </div>
         `;
         
         modalOverlay.appendChild(modalBox);
@@ -114,6 +115,10 @@ document.addEventListener('DOMContentLoaded', async function() {
         document.getElementById('confirmInstructionBtn').addEventListener('click', () => {
             document.body.removeChild(modalOverlay);
             onConfirm();
+        });
+
+        document.getElementById('cancelInstructionBtn').addEventListener('click', () => {
+            document.body.removeChild(modalOverlay);
         });
     }
 
@@ -157,13 +162,13 @@ document.addEventListener('DOMContentLoaded', async function() {
                     detectLoop(); 
                 };
             } catch (err) {
-                alert("Camera access denied.");
+                PSM.alert("Camera access denied.");
             }
         });
     });
 
     async function detectLoop() {
-        if (captureState >= 10 || !videoStream) return;
+        if (captureState >= 11 || !videoStream) return;
         
         if (isDetecting) {
             requestAnimationFrame(detectLoop);
@@ -173,27 +178,19 @@ document.addEventListener('DOMContentLoaded', async function() {
         isDetecting = true;
         const currentStep = CAPTURE_STEPS[captureState];
 
-        // --- DYNAMIC Z-INDEX TOGGLING ---
-        if (currentStep.title === "9. Bright Light") {
-            softboxLight.style.display = 'block';
-            document.querySelector('.video-wrapper').style.position = 'relative';
-            document.querySelector('.video-wrapper').style.zIndex = '901';
-            document.querySelector('.camera-controls').style.position = 'relative';
-            document.querySelector('.camera-controls').style.zIndex = '901';
-            instructionBox.style.position = 'relative';
-            instructionBox.style.zIndex = '901';
+        // --- STEP 9 BRIGHT SCREEN ILLUMINATION (SOFTBOX LIGHT) ---
+        if (currentStep.title.includes("9. Bright Light")) {
+            document.documentElement.classList.add('psm-softbox-active');
+            document.body.classList.add('psm-softbox-active');
         } else {
-            softboxLight.style.display = 'none';
-            // Instantly clear the inline styles so the UI falls back to normal CSS stacking
-            document.querySelector('.video-wrapper').style.zIndex = '';
-            document.querySelector('.camera-controls').style.zIndex = '';
-            instructionBox.style.zIndex = '';
+            document.documentElement.classList.remove('psm-softbox-active');
+            document.body.classList.remove('psm-softbox-active');
         }
 
         const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
         const detections = await faceapi.detectSingleFace(video, options).withFaceLandmarks();
         
-        if (captureState >= 10 || !videoStream) {
+        if (captureState >= 11 || !videoStream) {
             isDetecting = false;
             return;
         }
@@ -206,17 +203,18 @@ document.addEventListener('DOMContentLoaded', async function() {
             faceapi.draw.drawFaceLandmarks(overlayCanvas, resized);
         }
 
-        // --- MANUAL STEP LOGIC ---
+        // --- MANUAL STEP LOGIC (Bright light, glasses, face with mask) ---
         if (currentStep.manual) {
-            instructionBox.textContent = `Step ${captureState + 1}/10: ${currentStep.msg}`;
+            instructionBox.textContent = `Step ${captureState + 1}/11: ${currentStep.msg}`;
             instructionBox.className = "instruction-box warning";
             manualCaptureBtn.classList.remove('hidden');
             
-            if (detections) {
+            // Allow manual capture if face detected, OR for mask/bright light steps where contrast/lower landmarks may be occluded
+            if (detections || currentStep.title.includes("Mask") || currentStep.title.includes("Bright Light")) {
                 manualCaptureBtn.disabled = false;
                 manualCaptureBtn.style.opacity = '1';
                 manualCaptureBtn.style.cursor = 'pointer';
-                manualCaptureBtn.textContent = "Capture Now";
+                manualCaptureBtn.textContent = currentStep.title.includes("Mask") ? "Capture Face with Mask" : "Capture Now";
             } else {
                 manualCaptureBtn.disabled = true;
                 manualCaptureBtn.style.opacity = '0.5';
@@ -241,12 +239,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             const yaw = (noseTip.x - jawLeft.x) / (jawRight.x - jawLeft.x);
             const pitch = (noseTip.y - bridge.y) / (chin.y - bridge.y);
 
-            console.log(
-                "Step:", captureState + 1,
-                "Yaw:", yaw.toFixed(3),
-                "Pitch:", pitch.toFixed(3)
-            );
-
             if (currentStep.check(yaw, pitch)) {
                 holdCounter++;
                 instructionBox.className = "instruction-box success";
@@ -259,7 +251,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             } else {
                 holdCounter = 0;
                 instructionBox.className = "instruction-box";
-                instructionBox.textContent = `Step ${captureState + 1}/10: ${currentStep.msg}`;
+                instructionBox.textContent = `Step ${captureState + 1}/11: ${currentStep.msg}`;
             }
         } else {
             holdCounter = 0;
@@ -317,7 +309,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
         captureState++;
         
-        if (captureState >= 10) {
+        if (captureState >= 11) {
             endCamera();
         }
     }
@@ -328,11 +320,8 @@ document.addEventListener('DOMContentLoaded', async function() {
             videoStream = null;
         }
         
-        softboxLight.style.display = 'none'; 
-        // Reset z-indexes on completion
-        document.querySelector('.video-wrapper').style.zIndex = '';
-        document.querySelector('.camera-controls').style.zIndex = '';
-        instructionBox.style.zIndex = '';
+        document.documentElement.classList.remove('psm-softbox-active');
+        document.body.classList.remove('psm-softbox-active');
         
         video.classList.add('hidden');
         overlayCanvas.classList.add('hidden');
@@ -341,8 +330,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         startBtn.classList.remove('hidden');
         endBtn.classList.add('hidden');
         
-        if (captureState >= 10) {
-            instructionBox.textContent = "All 10 photos captured! Ready to submit.";
+        if (captureState >= 11) {
+            instructionBox.textContent = "All 11 photos captured (including face with mask)! Ready to submit.";
             instructionBox.className = "instruction-box success";
         } else {
             instructionBox.classList.add('hidden');

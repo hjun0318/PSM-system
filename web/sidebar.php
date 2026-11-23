@@ -1,51 +1,182 @@
 <?php
     // Get the current file name (e.g., 'homepage.php' or 'exam-scheduling.php')
     $current_page = basename($_SERVER['PHP_SELF']);
-    
+
     // Safely get the user's role, default to guest if not set
     $role = isset($_SESSION['role']) ? strtolower($_SESSION['role']) : 'guest';
+
+    // Identity shown in the rail footer card.
+    $psm_user_name = '';
+    if (isset($_SESSION['name']) && trim((string)$_SESSION['name']) !== '') {
+        $psm_user_name = trim((string)$_SESSION['name']);
+    } elseif (isset($_SESSION['email']) && trim((string)$_SESSION['email']) !== '') {
+        $psm_user_name = trim((string)$_SESSION['email']);
+    } else {
+        $psm_user_name = 'Signed in';
+    }
+    $psm_user_initial = strtoupper(substr($psm_user_name, 0, 1));
+    $psm_role_label = $role === 'guest' ? 'Guest' : $role;
+
+    // Check if user has a registered biometric reference picture (strictly inside reference/ folder)
+    // Cached in session to prevent image re-downloading/flicker on every page navigation
+    $psm_user_avatar_url = null;
+    if (isset($_SESSION['user_id'])) {
+        $uid = intval($_SESSION['user_id']);
+        if (isset($_SESSION['user_avatar_base64']) && $_SESSION['user_avatar_base64'] !== '') {
+            $psm_user_avatar_url = $_SESSION['user_avatar_base64'];
+        } elseif (!isset($_SESSION['user_avatar_base64'])) {
+            $face_base = is_dir('/app/shared/user_face') ? '/app/shared/user_face' : (__DIR__ . '/../shared/user_face');
+            $ref_dir = $face_base . "/{$uid}/reference";
+            $found_b64 = false;
+            if (is_dir($ref_dir)) {
+                foreach (scandir($ref_dir) as $f) {
+                    if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
+                        $full_path = $ref_dir . '/' . $f;
+                        if (file_exists($full_path) && filesize($full_path) <= 6 * 1024 * 1024) {
+                            $mime = mime_content_type($full_path);
+                            $b64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($full_path));
+                            $_SESSION['user_avatar_base64'] = $b64;
+                            $psm_user_avatar_url = $b64;
+                            $found_b64 = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!$found_b64) {
+                $_SESSION['user_avatar_base64'] = ''; // mark as checked, no avatar
+            }
+        }
+    }
+
+    // Heroicons (outline, 24x24) — stroke/currentColor come from the wrapper <svg>.
+    $psm_icons = [
+        'home'      => '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h3.5v-5.5h5V21H18a1 1 0 0 0 1-1V9.5"/>',
+        'dashboard' => '<path d="M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-5H3v5Zm10-13h8V3h-8v5Z"/>',
+        'calendar'  => '<path d="M8 3v4M16 3v4M4 11h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/>',
+        'sessions'  => '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2"/><path d="m9 13 2 2 4-4"/>',
+        'course'    => '<path d="M12 6.5v13"/><path d="M12 6.5C10.9 5.6 9.3 5 7.5 5S4.1 5.6 3 6.5v13C4.1 18.6 5.7 18 7.5 18s3.4.6 4.5 1.5"/><path d="M12 6.5C13.1 5.6 14.7 5 16.5 5S19.9 5.6 21 6.5v13C19.9 18.6 18.3 18 16.5 18s-3.4.6-4.5 1.5"/>',
+        'offering'  => '<path d="M4 7.5 12 3.5l8 4-8 4-8-4Z"/><path d="m4 12.5 8 4 8-4"/><path d="m4 16.5 8 4 8-4"/>',
+        'students'  => '<path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M17 11a3 3 0 1 0 0-6"/><path d="M21 20v-1.5a4 4 0 0 0-3-3.87"/>',
+        'attendance'=> '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+        'camera'    => '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 11 5-3v8l-5-3"/>',
+        'analytics' => '<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="13" width="3" height="4" rx="1"/>',
+        'clock'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
+        'face'      => '<circle cx="12" cy="11" r="4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/><path d="M9.5 8.5 11 10l3.5-3.5"/>',
+        'testing'   => '<path d="M9 3h6M10 3v5.2L5.2 16.5A2 2 0 0 0 6.9 19.5h10.2a2 2 0 0 0 1.7-3L14 8.2V3"/><path d="M8.5 14.5h7"/>',
+        'logout'    => '<path d="M15 16l4-4-4-4"/><path d="M19 12H9"/><path d="M12 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6"/>',
+    ];
+
+    if (!function_exists('psm_nav_item')) {
+        /**
+         * Renders one rail entry. Keeps the legacy .nav-link / .active contract
+         * that layout.css, compat.css and the page scripts rely on.
+         */
+        function psm_nav_item($href, $label, $icon_key, $is_active, $icons, $extra_class = '')
+        {
+            $cls = 'nav-link' . ($is_active ? ' active' : '') . ($extra_class !== '' ? ' ' . $extra_class : '');
+            $path = isset($icons[$icon_key]) ? $icons[$icon_key] : '';
+            echo '<a href="' . $href . '" class="' . $cls . '">'
+               . '<svg class="psm-nav-icon" fill="none" stroke="currentColor" stroke-width="1.7" '
+               . 'stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">'
+               . $path . '</svg>'
+               . '<span class="nav-link__text">' . htmlspecialchars($label) . '</span>'
+               . '</a>';
+        }
+    }
+
+    if (!function_exists('psm_nav_group')) {
+        function psm_nav_group($label)
+        {
+            echo '<div class="psm-nav-group">';
+            if ($label !== '') {
+                echo '<span class="psm-nav-group__label">' . htmlspecialchars($label) . '</span>';
+            }
+        }
+
+        function psm_nav_group_end()
+        {
+            echo '</div>';
+        }
+    }
 ?>
 
-<div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
-
 <aside id="mySidenav" class="sidebar">
-    <div class="sidebar-header">
-        <h2>Menu</h2>
-        <button class="close-btn" onclick="closeNav()">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    <div class="sidebar-header" style="justify-content: flex-end;">
+        <button class="close-btn" onclick="toggleNav()" aria-label="Collapse navigation" title="Collapse sidebar">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path></svg>
         </button>
     </div>
-    
-    <nav class="sidebar-nav">
-        <a href="homepage.php" class="nav-link <?= ($current_page == 'homepage.php') ? 'active' : '' ?>">Home Page</a>
 
+    <nav class="sidebar-nav">
         <?php if ($role === 'administrator' || $role === 'admin'): ?>
-            <!-- Administrator Links -->
-            <a href="dashboard.php" class="nav-link <?= ($current_page == 'dashboard.php') ? 'active' : '' ?>">Dashboard & Reporting</a>
-            <a href="exam-scheduling.php" class="nav-link <?= ($current_page == 'exam-scheduling.php' || $current_page == 'create-exam.php' || $current_page == 'edit-exam.php') ? 'active' : '' ?>">Exam Scheduling</a>
-            <a href="exam-session-management.php" class="nav-link <?= ($current_page == 'exam-session-management.php' || $current_page == 'view-exam-session.php') ? 'active' : '' ?>">Exam Session Management</a>
-            <a href="course-management.php" class="nav-link <?= ($current_page == 'course-management.php' || $current_page == 'edit-course.php') ? 'active' : '' ?>">Course Management</a>
-            <a href="course-offering-management.php" class="nav-link <?= ($current_page == 'course-offering-management.php') ? 'active' : '' ?>">Course Offering Management</a>
-            <a href="attendance-logging.php" class="nav-link <?= ($current_page == 'attendance-logging.php' || $current_page == 'edit-attendance.php') ? 'active' : '' ?>">Attendance Logging</a>
-            <a href="student-management.php" class="nav-link <?= ($current_page == 'student-management.php' || $current_page == 'view-student   .php' || $current_page == 'edit-student.php') ? 'active' : '' ?>">Student Management</a>
-            <a href="camera-management.php" class="nav-link <?= ($current_page == 'camera-management.php' || $current_page == 'camera-detail.php') ? 'active' : '' ?>">Camera Management</a>
-            <a href="report.php" class="nav-link <?= ($current_page == 'report.php') ? 'active' : '' ?>">Reporting and Analytics</a>
-            
+            <?php psm_nav_group('Overview'); ?>
+                <?php psm_nav_item('homepage.php', 'Home Page', 'home', $current_page === 'homepage.php', $psm_icons); ?>
+                <?php psm_nav_item('dashboard.php', 'Dashboard & Reporting', 'dashboard', $current_page === 'dashboard.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+            <?php psm_nav_group('Scheduling'); ?>
+                <?php psm_nav_item('exam-scheduling.php', 'Exam Scheduling', 'calendar', in_array($current_page, ['exam-scheduling.php', 'create-exam.php', 'edit-exam.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('exam-session-management.php', 'Exam Session Management', 'sessions', in_array($current_page, ['exam-session-management.php', 'view-exam-session.php'], true), $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+            <?php psm_nav_group('Academics'); ?>
+                <?php psm_nav_item('course-management.php', 'Course Management', 'course', in_array($current_page, ['course-management.php', 'edit-course.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('course-offering-management.php', 'Course Offerings', 'offering', $current_page === 'course-offering-management.php', $psm_icons); ?>
+                <?php psm_nav_item('student-management.php', 'Student Management', 'students', in_array($current_page, ['student-management.php', 'view-student.php', 'edit-student.php'], true), $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+            <?php psm_nav_group('Operations'); ?>
+                <?php psm_nav_item('attendance-logging.php', 'Attendance Logging', 'attendance', in_array($current_page, ['attendance-logging.php', 'edit-attendance.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('camera-management.php', 'Camera Management', 'camera', in_array($current_page, ['camera-management.php', 'camera-detail.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('report.php', 'Reporting and Analytics', 'analytics', $current_page === 'report.php', $psm_icons); ?>
+                <!-- <?php psm_nav_item('test-suite.php', 'Testing & DB Reset', 'testing', $current_page === 'test-suite.php', $psm_icons); ?> -->
+            <?php psm_nav_group_end(); ?>
+
         <?php elseif ($role === 'exam invigilator' || $role === 'invigilator'): ?>
-            <!-- Invigilator Links -->
-            <a href="dashboard.php" class="nav-link <?= ($current_page == 'dashboard.php') ? 'active' : '' ?>">Dashboard & Reporting</a>
-            <a href="exam-timetable.php" class="nav-link <?= ($current_page == 'exam-timetable.php') ? 'active' : '' ?>">Exam Timetable</a>
-            <a href="attendance-logging-invigilator.php" class="nav-link <?= ($current_page == 'attendance-logging-invigilator.php' || $current_page == 'edit-attendance.php') ? 'active' : '' ?>">Attendance Logging</a>
-        
+            <?php psm_nav_group('Overview'); ?>
+                <?php psm_nav_item('homepage.php', 'Home Page', 'home', $current_page === 'homepage.php', $psm_icons); ?>
+                <?php psm_nav_item('dashboard.php', 'Dashboard & Reporting', 'dashboard', $current_page === 'dashboard.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+            <?php psm_nav_group('My Duties'); ?>
+                <?php psm_nav_item('exam-session-management.php', 'Exam Sessions', 'sessions', in_array($current_page, ['exam-session-management.php', 'view-exam-session.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('invigilator-camera-status.php', 'Camera Status', 'camera', in_array($current_page, ['invigilator-camera-status.php', 'camera-status.php', 'view-camera.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('attendance-logging-invigilator.php', 'Attendance Logging', 'attendance', in_array($current_page, ['attendance-logging-invigilator.php', 'edit-attendance.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('report.php', 'Reporting and Analytics', 'analytics', $current_page === 'report.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
         <?php elseif ($role === 'student'): ?>
-            <!-- Student Links -->
-            <a href="exam-timetable-student.php" class="nav-link <?= ($current_page == 'exam-timetable-student.php') ? 'active' : '' ?>">My Exam Timetable</a>
-            <a href="attendance-history.php" class="nav-link <?= ($current_page == 'attendance-history.php') ? 'active' : '' ?>">Attendance History</a>
-            <a href="face-registration-student.php" class="nav-link <?= ($current_page == 'face-registration-student.php') ? 'active' : '' ?>">Face Registration</a>
-            <a href="register-course.php" class="nav-link <?= ($current_page == 'register-course.php') ? 'active' : '' ?>">Course Registration</a>
-        
+            <?php psm_nav_group('My Studies'); ?>
+                <?php psm_nav_item('homepage.php', 'Home Page', 'home', $current_page === 'homepage.php', $psm_icons); ?>
+                <?php psm_nav_item('exam-timetable-student.php', 'My Exam Timetable', 'calendar', $current_page === 'exam-timetable-student.php', $psm_icons); ?>
+                <?php psm_nav_item('attendance-history.php', 'Attendance History', 'clock', $current_page === 'attendance-history.php', $psm_icons); ?>
+                <?php psm_nav_item('register-course.php', 'Course Registration', 'course', $current_page === 'register-course.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+            <?php psm_nav_group('Account'); ?>
+                <?php psm_nav_item('face-registration-student.php', 'Face Registration', 'face', $current_page === 'face-registration-student.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
+
+        <?php else: ?>
+            <?php psm_nav_group(''); ?>
+                <?php psm_nav_item('homepage.php', 'Home Page', 'home', $current_page === 'homepage.php', $psm_icons); ?>
+            <?php psm_nav_group_end(); ?>
         <?php endif; ?>
 
-        <a href="logout.php" class="nav-link logout-link">Logout</a>
+        <div class="psm-sidebar-user">
+            <?php if (!empty($psm_user_avatar_url)): ?>
+                <img src="<?= htmlspecialchars($psm_user_avatar_url) ?>" alt="<?= htmlspecialchars($psm_user_name) ?>" class="psm-sidebar-user__avatar" style="object-fit: cover; width: 30px; height: 30px; border-radius: 50%; padding: 0;" onerror="this.style.display='none'; this.nextElementSibling.style.display='grid';">
+                <span class="psm-sidebar-user__avatar" aria-hidden="true" style="display: none;"><?= htmlspecialchars($psm_user_initial) ?></span>
+            <?php else: ?>
+                <span class="psm-sidebar-user__avatar" aria-hidden="true"><?= htmlspecialchars($psm_user_initial) ?></span>
+            <?php endif; ?>
+            <span class="psm-sidebar-user__meta">
+                <span class="psm-sidebar-user__name"><?= htmlspecialchars($psm_user_name) ?></span>
+                <span class="psm-sidebar-user__role"><?= htmlspecialchars($psm_role_label) ?></span>
+            </span>
+        </div>
+
+        <?php psm_nav_item('logout.php', 'Logout', 'logout', false, $psm_icons, 'logout-link'); ?>
     </nav>
 </aside>

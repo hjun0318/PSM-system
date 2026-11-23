@@ -5,10 +5,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <title>Notification Tester</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div class="main-wrapper" style="padding: 2rem; margin-top: 60px;">
@@ -24,7 +26,7 @@
                 <label>Message Payload:</label>
                 <textarea id="testMessage" rows="3" style="padding: 0.5rem;"></textarea>
                 
-                <button onclick="fireTestNotification()" style="background: #2563eb; color: #fff; padding: 0.75rem; border: none; border-radius: 0.25rem; cursor: pointer; font-weight: 600;">
+                <button onclick="fireTestNotification()" style="background: var(--psm-primary); color: #fff; padding: 0.75rem; border: none; border-radius: 0.25rem; cursor: pointer; font-weight: 600;">
                     Fire Event
                 </button>
             </div>
@@ -38,7 +40,7 @@
             resultDiv.textContent = "Sending...";
             resultDiv.style.color = "#4b5563";
 
-            fetch('api-trigger-notification.php', {
+            fetch('api/api-trigger-notification.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -63,5 +65,6 @@
             });
         }
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

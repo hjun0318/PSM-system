@@ -38,13 +38,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Add New Course - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/create-exam-session.css">
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -60,35 +61,37 @@
 
         <main class="content-area">
             
-            <div class="create-header">
-                <div class="create-header-left">
-                    <a href="course-management.php" class="back-btn">
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="course-management.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Course Management" aria-label="Back to Course Management">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     </a>
-                    <span class="page-badge">Add New Course</span>
+                    <h1 class="psm-page-header__title">Add New Course</h1>
                 </div>
-                
-                <button type="submit" form="addCourseForm" class="btn-create-submit">Save Course</button>
+
+                <div class="psm-page-header__actions">
+                    <button type="submit" form="addCourseForm" class="psm-btn psm-btn--primary">Save Course</button>
+                </div>
             </div>
 
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
-            <div class="form-card" style="max-width: 600px; margin: 0 auto;">
+            <div class="psm-panel psm-panel--pad psm-form-narrow">
                 <form id="addCourseForm" action="add-course.php" method="post">
-                    
-                    <div class="form-group" style="margin-bottom: 1.5rem;">
-                        <label>Course Code</label>
-                        <input type="text" name="course_code" required placeholder="e.g., BIT3013" style="text-transform: uppercase;" value="<?= isset($_POST['course_code']) ? htmlspecialchars($_POST['course_code']) : '' ?>">
-                        <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">Must be unique. Spaces and special characters are allowed but not recommended.</small>
+
+                    <div class="psm-field">
+                        <label class="psm-label" for="course_code">Course Code</label>
+                        <input class="psm-input psm-u-uppercase" type="text" id="course_code" name="course_code" required placeholder="e.g., BIT3013" value="<?= isset($_POST['course_code']) ? htmlspecialchars($_POST['course_code']) : '' ?>">
+                        <small class="psm-help">Must be unique. Spaces and special characters are allowed but not recommended.</small>
                     </div>
 
-                    <div class="form-group">
-                        <label>Course Name</label>
-                        <input type="text" name="course_name" required placeholder="e.g., Web Development" value="<?= isset($_POST['course_name']) ? htmlspecialchars($_POST['course_name']) : '' ?>">
+                    <div class="psm-field">
+                        <label class="psm-label" for="course_name">Course Name</label>
+                        <input class="psm-input" type="text" id="course_name" name="course_name" required placeholder="e.g., Web Development" value="<?= isset($_POST['course_name']) ? htmlspecialchars($_POST['course_name']) : '' ?>">
                     </div>
 
                 </form>
@@ -97,5 +100,6 @@
         </main>
     </div>
 
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

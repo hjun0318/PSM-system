@@ -56,13 +56,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Camera - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/create-exam-session.css">
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -73,39 +74,42 @@
             include "topbar.php";
         ?>
         <main class="content-area">
-            <div class="create-header">
-                <div class="create-header-left">
-                    <a href="camera-management.php" class="back-btn">
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="camera-management.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Camera Management" aria-label="Back to Camera Management">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     </a>
-                    <span class="page-badge">Edit Camera (CAM-<?= htmlspecialchars($camera['camera_id']) ?>)</span>
+                    <h1 class="psm-page-header__title">Edit Camera (CAM-<?= htmlspecialchars($camera['camera_id']) ?>)</h1>
                 </div>
-                <button type="submit" form="editCameraForm" class="btn-create-submit">Save Updates</button>
+
+                <div class="psm-page-header__actions">
+                    <button type="submit" form="editCameraForm" class="psm-btn psm-btn--primary">Save Updates</button>
+                </div>
             </div>
 
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
-            <div class="form-card" style="max-width: 600px; margin: 0 auto;">
+            <div class="psm-panel psm-panel--pad psm-form-narrow">
                 <form id="editCameraForm" action="edit-camera.php?id=<?= $camera_id ?>" method="post">
-                    
-                    <div class="form-group" style="margin-bottom: 1.5rem;">
-                        <label>Camera ID</label>
-                        <input type="text" value="CAM-<?= htmlspecialchars($camera['camera_id']) ?>" readonly style="background-color: #f3f4f6; color: #6b7280; cursor: not-allowed; border-color: #d1d5db;">
+
+                    <div class="psm-field">
+                        <label class="psm-label" for="camera_id">Camera ID</label>
+                        <input class="psm-input" type="text" id="camera_id" value="CAM-<?= htmlspecialchars($camera['camera_id']) ?>" readonly>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 1.5rem;">
-                        <label>RTSP Stream URL</label>
-                        <input type="text" name="rtsp" required value="<?= htmlspecialchars($camera['rtsp']) ?>">
-                        <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">Update the RTSP link if the camera IP or credentials have changed.</small>
+                    <div class="psm-field">
+                        <label class="psm-label" for="rtsp">RTSP Stream URL</label>
+                        <input class="psm-input" type="text" id="rtsp" name="rtsp" required value="<?= htmlspecialchars($camera['rtsp']) ?>">
+                        <small class="psm-help">Update the RTSP link if the camera IP or credentials have changed.</small>
                     </div>
 
-                    <div class="form-group">
-                        <label>Assign to Exam Hall (Optional)</label>
-                        <select name="exam_hall_id" style="width: 100%; padding: 0.625rem; border-radius: 0.5rem; border: 1px solid var(--border-light);">
+                    <div class="psm-field">
+                        <label class="psm-label" for="exam_hall_id">Assign to Exam Hall (Optional)</label>
+                        <select class="psm-select" id="exam_hall_id" name="exam_hall_id">
                             <option value="">-- Leave Unassigned --</option>
                             <?php while($hall = mysqli_fetch_assoc($halls_result)): ?>
                                 <option value="<?= $hall['exam_hall_id'] ?>" <?= ($camera['exam_hall_id'] == $hall['exam_hall_id']) ? 'selected' : '' ?>>
@@ -118,5 +122,6 @@
             </div>
         </main>
     </div>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

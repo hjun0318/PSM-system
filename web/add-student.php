@@ -85,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Add Student & Reference Image</title>
@@ -92,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/face-registration.css">
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -105,49 +107,52 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         <main class="content-area">
             
-            <div class="page-header">
-                <a href="student-management.php" class="back-btn">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                </a>
-                <span class="page-badge">Add New Student</span>
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="student-management.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Student Management" aria-label="Back to Student Management">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    </a>
+                    <h1 class="psm-page-header__title">Add New Student</h1>
+                </div>
             </div>
 
             <?php if (!empty($error_msg)): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
             <form action="add-student.php" method="post" enctype="multipart/form-data">
-                <div class="registration-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+                <div class="psm-form-grid psm-form-grid--2">
                     
-                    <!-- Left Column: Basic Information Card -->
-                    <div class="card info-card" style="background: #ffffff; padding: 2rem; border-radius: 1rem; border: 1px solid #e5e7eb;">
-                        <h3 style="margin-top: 0; color: #111827; margin-bottom: 1.5rem;">Student Details</h3>
-                        <div class="form-group" style="margin-bottom: 1rem;">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Full Name (as Identity Card)</label>
-                            <input type="text" name="name" required placeholder="e.g., LEE HONG JUN" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()">
+                    <!-- Left Column: Basic Information -->
+                    <div class="psm-panel psm-panel--pad">
+                        <h2 class="psm-panel__title">Student Details</h2>
+
+                        <div class="psm-field">
+                            <label class="psm-label" for="student_name">Full Name (as Identity Card)</label>
+                            <input class="psm-input psm-u-uppercase" type="text" id="student_name" name="name" required placeholder="e.g., LEE HONG JUN" oninput="this.value = this.value.toUpperCase()">
                         </div>
 
-                        <div class="form-group" style="margin-bottom: 1rem;">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Email</label>
-                            <input type="email" name="email" required pattern="^[a-zA-Z0-9._%+-]+@(student\.uthm\.edu\.my|uthm\.edu\.my)$" title="Please use a valid UTHM email address" placeholder="e.g., ai240126@student.uthm.edu.my" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db;">
+                        <div class="psm-field">
+                            <label class="psm-label" for="student_email">Email</label>
+                            <input class="psm-input" type="email" id="student_email" name="email" required pattern="^[a-zA-Z0-9._%+-]+@(student\.uthm\.edu\.my|uthm\.edu\.my)$" title="Please use a valid UTHM email address" placeholder="e.g., ai240126@student.uthm.edu.my">
                         </div>
 
-                        <div class="form-group" style="margin-bottom: 1rem;">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Password</label>
-                            <input type="password" name="password" required placeholder="••••••••" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db;">
+                        <div class="psm-field">
+                            <label class="psm-label" for="student_password">Password</label>
+                            <input class="psm-input" type="password" id="student_password" name="password" required placeholder="••••••••">
                         </div>
 
-                        <div class="form-group" style="margin-bottom: 1rem;">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Matric Number</label>
-                            <input type="text" name="matric" required placeholder="e.g., AI240126" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()">
+                        <div class="psm-field">
+                            <label class="psm-label" for="student_matric">Matric Number</label>
+                            <input class="psm-input psm-u-uppercase" type="text" id="student_matric" name="matric" required placeholder="e.g., AI240126" oninput="this.value = this.value.toUpperCase()">
                         </div>
 
-                        <!-- Update 1: Added IDs to the faculty selection -->
-                        <div class="form-group" style="margin-bottom: 1rem;">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Faculty</label>
-                            <select name="faculty" id="facultySelect" required style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: white;">
+                        <!-- The faculty dropdown drives the programme dropdown (see the inline script) -->
+                        <div class="psm-field">
+                            <label class="psm-label" for="facultySelect">Faculty</label>
+                            <select class="psm-select" name="faculty" id="facultySelect" required>
                                 <option value="">Select a Faculty</option>
                                 <option value="FKAAB">FKAAB (Faculty of Civil Engineering and Built Environment)</option>
                                 <option value="FKEE">FKEE (Faculty of Electric and Electronic Engineering)</option>
@@ -159,35 +164,32 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             </select>
                         </div>
 
-                        <!-- Update 2: Changed to a select dropdown for Programmes -->
-                        <div class="form-group">
-                            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Programme</label>
-                            <select name="programme" id="programmeSelect" required style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: white;">
+                        <div class="psm-field">
+                            <label class="psm-label" for="programmeSelect">Programme</label>
+                            <select class="psm-select" name="programme" id="programmeSelect" required>
                                 <option value="">Please select a faculty first</option>
                             </select>
                         </div>
                     </div>
 
                     <!-- Right Column: Single Image Upload -->
-                    <div class="media-column">
-                        <div class="card upload-card" style="background: #ffffff; padding: 2rem; border-radius: 1rem; border: 1px dashed #d1d5db; text-align: center; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-                            <label for="photo" class="upload-label" style="cursor: pointer; display: flex; flex-direction: column; align-items: center;">
-                                <div style="background: #eff6ff; color: #3b82f6; width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
-                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="32" height="32"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                                </div>
-                                <span style="font-weight: 700; color: #111827; font-size: 1.1rem; display: block; margin-bottom: 0.25rem;">Upload Reference Image</span>
-                                <span style="color: #6b7280; font-size: 0.9rem;">Select exactly 1 clear photo of the face</span>
-                                <input type="file" name="photo" id="photo" accept="image/*" class="hidden" required style="display: none;">
-                            </label>
+                    <div class="psm-panel psm-panel--pad psm-upload">
+                        <label for="photo" class="psm-upload__label">
+                            <span class="psm-upload__icon">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="32" height="32"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                            </span>
+                            <span class="psm-upload__title">Upload Reference Image</span>
+                            <span class="psm-upload__text">Select exactly 1 clear photo of the face</span>
+                            <input type="file" name="photo" id="photo" accept="image/*" class="hidden" required style="display: none;">
+                        </label>
                             
                             <!-- Single Upload Preview -->
-                            <div id="uploadGallery" style="margin-top: 1.5rem;"></div>
-                        </div>
+                        <div id="uploadGallery" class="psm-upload__gallery"></div>
                     </div>
                 </div>
 
-                <div class="form-footer" style="margin-top: 2rem; text-align: right;">
-                    <button type="submit" id="submitBtn" disabled style="background: #2563eb; color: white; border: none; padding: 0.8rem 2rem; border-radius: 9999px; font-weight: 600; font-size: 1rem; cursor: not-allowed; opacity: 0.5; transition: all 0.2s;">Save Student</button>
+                <div class="psm-form-footer">
+                    <button type="submit" id="submitBtn" class="psm-btn psm-btn--primary psm-btn--lg" disabled>Save Student</button>
                 </div>
             </form>
         </main>
@@ -319,7 +321,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             submitBtn.style.cursor = 'not-allowed';
 
             if (files.length > 1) {
-                alert("Please select exactly 1 reference image.");
+                PSM.alert("Please select exactly 1 reference image.");
                 fileInput.value = ''; // Clear the invalid selection
                 return;
             }
@@ -334,8 +336,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     img.style.height = '140px';
                     img.style.objectFit = 'cover';
                     img.style.borderRadius = '0.5rem';
-                    img.style.border = '2px solid #2563eb';
-                    img.style.boxShadow = '0 4px 6px rgba(0,0,0,0.1)';
+                    img.style.border = '2px solid var(--psm-primary)';
+                    img.style.boxShadow = 'var(--psm-shadow-md)';
                     gallery.appendChild(img);
                     
                     // Unlock the submit button now that a valid image is present
@@ -347,5 +349,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             }
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

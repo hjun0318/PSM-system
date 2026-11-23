@@ -1,42 +1,26 @@
 document.addEventListener('DOMContentLoaded', function() {
-    const searchInput = document.getElementById('searchInput');
-    const tableRows = document.querySelectorAll('.student-row');
-    const noResultsDiv = document.getElementById('noResults');
-    const tableElement = document.getElementById('studentTable');
-
-    searchInput.addEventListener('keyup', function() {
-        const filter = searchInput.value.toLowerCase();
-        let visibleCount = 0;
-
-        tableRows.forEach(row => {
-            // Get the text from the Name and Matric No columns
-            const name = row.querySelector('.student-name').textContent.toLowerCase();
-            const matric = row.querySelector('.student-matric').textContent.toLowerCase();
-
-            // Check if the search string is in either name or matric number
-            if (name.includes(filter) || matric.includes(filter)) {
-                row.style.display = '';
-                visibleCount++;
-            } else {
-                row.style.display = 'none';
-            }
-        });
-
-        // Toggle Empty State Message
-        if (visibleCount === 0) {
-            tableElement.style.display = 'none';
-            noResultsDiv.classList.remove('hidden');
-        } else {
-            tableElement.style.display = 'table';
-            noResultsDiv.classList.add('hidden');
+    // Shared implementation (js/psm/ui.js) — searches the Name and Matric columns.
+    PSM.filterTable(
+        document.getElementById('searchInput'),
+        document.getElementById('studentTable'),
+        {
+            columns: ['.student-name', '.student-matric'],
+            emptySelector: '#noResults',
+            hideTable: true
         }
-    });
+    );
 });
 
 // Simple placeholder for delete confirmation
 function confirmDelete(userId) {
-    if(confirm("Are you sure you want to delete this student? This will remove their user account and student records entirely.")) {
+    PSM.confirm({
+        title: 'Delete this student?',
+        message: "Are you sure you want to delete this student? This will remove their user account and student records entirely.",
+        confirmText: 'Delete',
+        tone: 'danger'
+    }).then(function (ok) {
+        if (!ok) { return; }
         // Redirect to the backend delete script
         window.location.href = `delete-student.php?id=${userId}`;
-    }
+    });
 }

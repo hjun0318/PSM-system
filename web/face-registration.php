@@ -5,6 +5,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Face Registration</title>
@@ -16,6 +17,7 @@
     
     <script src="js/sidebar.js"></script>
     <script src="js/face-registration.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -44,7 +46,7 @@
 
             <!-- Error Message Display for Duplicate Matric ID -->
             <?php if (isset($_GET['error']) && $_GET['error'] == 'duplicate_matric'): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div style="background-color: var(--psm-danger-soft); color: var(--psm-danger); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid var(--psm-danger-border); text-align: center; font-weight: 500;">
                     Error: The Matric Number entered is already registered in the system.
                 </div>
             <?php endif; ?>
@@ -185,5 +187,6 @@
             }
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

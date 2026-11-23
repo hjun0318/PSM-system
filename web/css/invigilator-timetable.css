@@ -77,7 +77,7 @@
 
 /* Grayed out 'Ended' state */
 .btn-status.ended {
-    background-color: #f3f4f6; /* Light gray */
+    background-color: var(--psm-surface-3); /* Light gray */
     color: var(--text-dark);
     border: 1px solid var(--border-light);
     cursor: not-allowed;
@@ -92,12 +92,12 @@
 }
 
 .btn-status.start:hover {
-    background-color: #f9fafb;
-    border-color: #d1d5db;
+    background-color: var(--psm-surface-2);
+    border-color: var(--psm-border-strong);
 }
 
 .btn-status.view-btn:hover {
-    background-color: #e5e7eb !important;
-    border-color: #9ca3af !important;
-    color: #111827 !important;
+    background-color: var(--psm-border) !important;
+    border-color: var(--psm-text-subtle) !important;
+    color: var(--psm-text) !important;
 }

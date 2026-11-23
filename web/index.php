@@ -50,19 +50,27 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/login.css">
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
-    <div style="display: flex; flex-direction: column;">
+    <div class="login-wrapper">
         <div class="login-card">
             <div class="login-header">
-                <h1>System Login</h1>
-                <p>Sign in with your UTHM account</p>
+                <!-- <div style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--psm-r-md, 12px); background: linear-gradient(135deg, var(--psm-primary), var(--psm-secondary)); color: #fff; margin-bottom: 0.85rem; box-shadow: 0 4px 16px rgba(139, 124, 255, 0.4);">
+                    <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" style="width: 24px; height: 24px;" aria-hidden="true">
+                        <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                        <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                    </svg>
+                </div> -->
+                <h1>Exam Attendance System</h1>
+                <p>Please log in with your UTHM account</p>
             </div>
     
             <?php if (!empty($error_msg)): ?>
@@ -86,7 +94,7 @@
                                placeholder="••••••••" 
                                style="width: 100%; padding-right: 2.5rem; box-sizing: border-box;">
                         
-                        <button type="button" id="togglePassword" tabindex="-1" style="position: absolute; right: 0.75rem; background: transparent; border: none; cursor: pointer; color: #6b7280; display: flex; align-items: center; justify-content: center; padding: 0;">
+                        <button type="button" id="togglePassword" tabindex="-1" style="position: absolute; right: 0.75rem; background: transparent; border: none; cursor: pointer; color: var(--psm-text-muted); display: flex; align-items: center; justify-content: center; padding: 0;">
                             <svg id="eyeIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
@@ -96,7 +104,7 @@
                 </div>
     
                 <button type="submit" class="btn-submit">
-                    Login
+                    Sign in
                 </button>
             </form>
         </div>
@@ -110,17 +118,14 @@
         $quickStudentPwd = "1234";
         ?>
     
-        <div class="login-card" style="display: flex; flex-direction: column; row-gap: 10px;">
-            <div>
-                <p>Quick Login</p>
-            </div>
-
-            <div  style="display: flex; flex-direction: row; column-gap: 10px;">
+        <div class="login-card quick-login-card">
+            <div class="quick-login-title">Quick Demo Access</div>
+            <div class="quick-login-grid">
                 <div class="form-group">
                     <form action="index.php" method="post">
                         <input type="text" name="email" value="<?= $quickAdminEmail ?>" style="display: none;">
                         <input type="password" name="password" value="<?= $quickAdminPwd ?>" style="display: none;">
-                        <button type="submit" class="btn-submit">
+                        <button type="submit" class="btn-quick">
                             Admin
                         </button>
                     </form>
@@ -130,7 +135,7 @@
                     <form action="index.php" method="post">
                         <input type="text" name="email" value="<?= $quickInvigilatorEmail ?>" style="display: none;">
                         <input type="password" name="password" value="<?= $quickInvigilatorPwd ?>" style="display: none;">
-                        <button type="submit" class="btn-submit">
+                        <button type="submit" class="btn-quick">
                             Invigilator
                         </button>
                     </form>
@@ -140,7 +145,7 @@
                     <form action="index.php" method="post">
                         <input type="text" name="email" value="<?= $quickStudentEmail ?>" style="display: none;">
                         <input type="password" name="password" value="<?= $quickStudentPwd ?>" style="display: none;">
-                        <button type="submit" class="btn-submit">
+                        <button type="submit" class="btn-quick">
                             Student
                         </button>
                     </form>
@@ -167,13 +172,14 @@
                 // Toggle the eye icon
                 if (type === 'password') {
                     eyeIcon.innerHTML = svgEyeOpen;
-                    togglePassword.style.color = '#6b7280'; // gray
+                    togglePassword.style.color = 'var(--psm-text-subtle)';
                 } else {
                     eyeIcon.innerHTML = svgEyeClosed;
-                    togglePassword.style.color = '#2563eb'; // blue highlight when exposed
+                    togglePassword.style.color = 'var(--psm-primary)';
                 }
             });
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

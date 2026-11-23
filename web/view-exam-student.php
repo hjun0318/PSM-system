@@ -54,7 +54,7 @@
     }
 
     // 3. Fetch Students Registered for this Exam (ADDED u.user_id)
-    $student_query = "SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id, s.faculty, s.programme_code
+    $student_query = "SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id, s.faculty, s.programme
                        FROM attendance_record ar
                       JOIN student s ON ar.matric_id = s.matric_id
                       JOIN users u ON s.user_id = u.user_id
@@ -68,69 +68,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Exam Students - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/attendance-logging.css">
     <script src="js/sidebar.js"></script>
-    <style>
-        /* UPDATED: Flexbox prevents a single camera from stretching infinitely */
-        .live-monitor-grid {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 1.5rem;
-            padding: 1.5rem;
-        }
-        .camera-feed {
-            flex: 1 1 350px;
-            max-width: 600px; /* Caps the size if there is only 1 camera */
-            border: 2px solid var(--border-light);
-            border-radius: 0.5rem;
-            overflow: hidden;
-            background: #000;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-        .camera-feed img {
-            width: 100%;
-            height: auto;
-            display: block;
-            aspect-ratio: 4/3;
-            object-fit: cover;
-        }
-        .camera-label {
-            padding: 0.5rem;
-            background: #1f2937;
-            color: #fff;
-            text-align: center;
-            font-size: 0.85rem;
-            font-weight: 600;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 0.5rem;
-        }
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
-        .recording-dot {
-            width: 8px; height: 8px; background-color: #ef4444; border-radius: 50%; animation: pulse 1.5s infinite;
-        }
-        
-        /* Modal Styles */
-        .modal-backdrop {
-            display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; 
-            background-color: rgba(0,0,0,0.6); align-items: center; justify-content: center; backdrop-filter: blur(2px);
-        }
-        .modal-content {
-            background-color: #fff; padding: 2rem; border-radius: 0.75rem; width: 90%; max-width: 450px; 
-            text-align: center; position: relative; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
-        }
-        .close-modal {
-            position: absolute; top: 15px; right: 20px; color: #9ca3af; font-size: 24px; font-weight: bold; cursor: pointer; transition: color 0.2s;
-        }
-        .close-modal:hover { color: #374151; }
-    </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -143,98 +88,119 @@
         ?>
         <main class="content-area">
             
-            <div style="margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
-                <div>
-                    <a href="exam-timetable.php" style="display: inline-flex; align-items: center; gap: 0.5rem; color: var(--text-muted); text-decoration: none; margin-bottom: 1rem; font-weight: 500;">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                        Back to Timetable
-                    </a>
-                    <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-dark);">
-                        <?= htmlspecialchars($exam['course_code']) ?> - <?= htmlspecialchars($exam['course_name']) ?>
-                    </h2>
-                    <p style="color: var(--text-muted); margin-top: 0.25rem;">
-                        <?= date("d M Y", strtotime($exam['exam_date'])) ?> | <?= date("g:i A", strtotime($exam['start_time'])) ?> | Location: <?= htmlspecialchars($exam['location']) ?>
-                    </p>
+            <div class="psm-page-header">
+                <div class="psm-u-stack">
+                    <div>
+                        <a href="exam-timetable.php" class="psm-btn psm-btn--ghost psm-btn--sm">
+                            <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                            Back to Timetable
+                        </a>
+                    </div>
+                    <div>
+                        <h1 class="psm-page-header__title">
+                            <?= htmlspecialchars($exam['course_code']) ?> - <?= htmlspecialchars($exam['course_name']) ?>
+                        </h1>
+                        <p class="psm-page-header__desc">
+                            <?= date("d M Y", strtotime($exam['exam_date'])) ?> | <?= date("g:i A", strtotime($exam['start_time'])) ?> | Location: <?= htmlspecialchars($exam['location']) ?>
+                        </p>
+                    </div>
                 </div>
 
-                <!-- END SESSION BUTTON -->
-                <?php if (strtolower($exam['status']) === 'active'): ?>
-                    <form action="update-session.php" method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to end this exam session? The camera feed will be terminated immediately.');">
-                        <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
-                        <input type="hidden" name="action" value="end">
-                        <button type="submit" style="background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 0.625rem 1.25rem; border-radius: 0.5rem; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; transition: background-color 0.2s;">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
-                            End Session
-                        </button>
-                    </form>
-                <?php endif; ?>
+                <!-- SESSION CONTROLS: PAUSE / RESUME / END -->
+                <div class="psm-page-header__actions" style="display: flex; gap: 0.5rem; align-items: center;">
+                    <?php if (strtolower($exam['status']) === 'active'): ?>
+                        <form action="update-session.php" method="POST" onsubmit="return PSM.ask(event,{title:'Pause exam session?',message:'Pause this exam session? Biometric verification will be suspended until resumed.',confirmText:'Pause session',tone:'warning',submit:this})">
+                            <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
+                            <input type="hidden" name="action" value="pause">
+                            <button type="submit" class="psm-btn psm-btn--warning">
+                                <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                Pause
+                            </button>
+                        </form>
+                    <?php elseif (strtolower($exam['status']) === 'paused'): ?>
+                        <form action="update-session.php" method="POST" onsubmit="return PSM.ask(event,{title:'Resume exam session?',message:'Resume this exam session? Biometric monitoring will be reactivated.',confirmText:'Resume session',tone:'success',submit:this})">
+                            <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
+                            <input type="hidden" name="action" value="resume">
+                            <button type="submit" class="psm-btn psm-btn--primary">
+                                <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                Resume
+                            </button>
+                        </form>
+                    <?php endif; ?>
+
+                    <?php if (strtolower($exam['status']) === 'active' || strtolower($exam['status']) === 'paused'): ?>
+                        <form action="update-session.php" method="POST" onsubmit="return PSM.ask(event,{title:'End this exam session?',message:'Are you sure you want to end this exam session? The camera feed will be terminated immediately.',confirmText:'End session',tone:'danger',submit:this})">
+                            <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
+                            <input type="hidden" name="action" value="end">
+                            <button type="submit" class="psm-btn psm-btn--danger">
+                                <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
+                                End Session
+                            </button>
+                        </form>
+                    <?php endif; ?>
+                </div>
             </div>
 
             <!-- LIVE CAMERA MONITOR -->
             <?php if (strtolower($exam['status']) === 'active'): ?>
-                <div class="table-card" style="margin-bottom: 2rem;">
-                    <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-light); background-color: #fafafa; border-radius: 1rem 1rem 0 0;">
-                        <h3 style="font-size: 1.125rem; font-weight: 700; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                            <span class="recording-dot"></span>
-                            Live Exam Monitor
-                        </h3>
+                <div class="psm-panel">
+                    <div class="psm-panel__header">
+                        <h3 class="psm-panel__title">Live Exam Monitor</h3>
+                        <span class="psm-status psm-status--live psm-status--danger"><span class="psm-status__dot"></span>Live</span>
                     </div>
-                    <div class="live-monitor-grid">
+                    <div class="psm-panel__body psm-camera-grid">
                         <?php if (count($active_cameras) > 0): ?>
                             <?php foreach ($active_cameras as $index => $cam): ?>
-                                <div class="camera-feed">
+                                <div class="psm-camera">
                                     <!-- FIX: Pass the real camera_id to stream-proxy.php instead of the array index -->
-                                    <img src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>" alt="Camera Feed <?= $index + 1 ?>" onerror="this.onerror=null; this.src='img/placeholder.jpg';">
-                                    <div class="camera-label">
-                                        <span class="recording-dot"></span>
-                                        Camera <?= $index + 1 ?> (CAM-<?= htmlspecialchars($cam['camera_id']) ?>)
+                                    <img class="psm-camera__feed" src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>" alt="Camera Feed <?= $index + 1 ?>" onerror="this.onerror=null; this.src='img/placeholder.jpg';">
+                                    <div class="psm-camera__bar">
+                                        <span class="psm-status psm-status--live psm-status--danger"><span class="psm-status__dot"></span>Camera <?= $index + 1 ?> (CAM-<?= htmlspecialchars($cam['camera_id']) ?>)</span>
                                     </div>
                                 </div>
                             <?php endforeach; ?>
                         <?php else: ?>
-                            <p style="color: var(--text-muted); text-align: center; width: 100%;">No active cameras linked to this exam hall.</p>
+                            <p class="psm-u-muted psm-u-center">No active cameras linked to this exam hall.</p>
                         <?php endif; ?>
                     </div>
                 </div>
             <?php endif; ?>
 
-            <div class="filter-bar">
-                <div class="search-container">
-                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <input type="text" id="searchInput" class="search-input" placeholder="Search by student name or matric...">
+            <div class="psm-toolbar">
+                <div class="psm-search" style="min-width: 320px; max-width: 440px; width: 100%;">
+                    <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="searchInput" class="psm-input" placeholder="Search by student name or matric&hellip;" aria-label="Search students">
                 </div>
-                <div class="dropdown-filters">
-                    <span class="pill role-pill" style="background-color: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;">
-                        Total Registered: <?= mysqli_num_rows($student_result) ?>
-                    </span>
-                </div>
+                <span class="psm-status psm-status--brand">
+                    Total Registered: <?= mysqli_num_rows($student_result) ?>
+                </span>
             </div>
 
             <!-- NEW: Security Alerts UI -->
-            <div class="table-card" id="securityAlertsContainer" style="display: none; margin-bottom: 2rem; border: 2px solid #fecaca; box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.1);">
-                <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #fecaca; background-color: #fef2f2; border-radius: 0.75rem 0.75rem 0 0; display: flex; justify-content: space-between; align-items: center;">
-                    <h3 style="font-size: 1.125rem; font-weight: 700; color: #b91c1c; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div class="psm-panel psm-panel--danger" id="securityAlertsContainer" style="display: none;">
+                <div class="psm-panel__header">
+                    <h3 class="psm-panel__title psm-u-row">
+                        <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                         Security Alerts: Unauthorized Activity
                     </h3>
                 </div>
-                <div id="securityAlertsScroll" style="display: flex; gap: 1.25rem; padding: 1.5rem; overflow-x: auto; scroll-behavior: smooth; background: #fff; border-radius: 0 0 0.75rem 0.75rem;">
+                <div id="securityAlertsScroll" class="psm-alert-strip">
                     <!-- Images injected here by JS -->
                 </div>
             </div>
 
-            <div class="table-card">
-                <div class="table-responsive">
-                    <table class="data-table" id="studentTable">
+            <div class="psm-panel">
+                <div class="psm-table-wrap">
+                    <table class="psm-table" id="studentTable">
                         <thead>
                             <tr>
                                 <th>Student Name</th>
                                 <th>Matric Number</th>
                                 <th>Status</th>
                                 <th>Time Entry</th>
-                                <th class="text-center">Live Capture</th>
+                                <th class="psm-u-center">Live Capture</th>
                                 <?php if (strtolower($exam['status']) === 'active'): ?>
-                                    <th class="text-center">Manual Tick</th>
+                                    <th class="psm-u-center">Manual Tick</th>
                                 <?php endif; ?>
                             </tr>
                         </thead>
@@ -243,42 +209,42 @@
                                 <?php while($student = mysqli_fetch_assoc($student_result)): ?>
                                 <?php $is_present = (strtolower($student['status']) == 'attend' || strtolower($student['status']) == 'present'); ?>
                                 <tr class="student-row">
-                                    <td class="student-name font-medium"><?= htmlspecialchars($student['name']) ?></td>
-                                    <td class="student-matric"><?= htmlspecialchars($student['matric_id']) ?></td>
+                                    <td class="student-name"><?= htmlspecialchars($student['name']) ?></td>
+                                    <td class="student-matric psm-u-nums"><?= htmlspecialchars($student['matric_id']) ?></td>
                                     <td class="status-cell">
                                         <?php if($is_present): ?>
-                                            <span class="status-pill status-success">Attend</span>
+                                            <span class="psm-status psm-status--success">Attend</span>
                                         <?php else: ?>
-                                            <span class="status-pill status-warning"><?= htmlspecialchars($student['status']) ?></span>
+                                            <span class="psm-status psm-status--warning"><?= htmlspecialchars($student['status']) ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="time-cell">
+                                    <td class="time-cell psm-u-nums">
                                         <?= $student['timestamp'] ? date("g:i:s A", strtotime($student['timestamp'])) : "-" ?>
                                     </td>
-                                    <td class="text-center">
-                                        <button type="button" class="btn-icon btn-view-photo" data-uid="<?= $student['user_id'] ?>" data-name="<?= htmlspecialchars($student['name']) ?>" style="color: var(--primary-blue); background: #eff6ff; padding: 0.4rem; border-radius: 0.25rem; border: none; cursor: pointer;" title="View Live Capture">
-                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                                    <td class="psm-u-center">
+                                        <button type="button" class="psm-btn psm-btn--icon psm-btn--ghost btn-view-photo" data-uid="<?= $student['user_id'] ?>" data-name="<?= htmlspecialchars($student['name']) ?>" title="View Live Capture" aria-label="View live capture for <?= htmlspecialchars($student['name']) ?>">
+                                            <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                         </button>
                                     </td>
                                     <?php if (strtolower($exam['status']) === 'active'): ?>
-                                    <td class="text-center">
+                                    <td class="psm-u-center">
                                         <input type="checkbox"
-                                                style="width: 1.5rem; height: 1.5rem; cursor: pointer;"
-                                                class="manual-tick-checkbox"
+                                                class="manual-tick-checkbox psm-check-input"
                                                 data-record-id="<?= $student['record_id'] ?>"
+                                                aria-label="Mark attendance for <?= htmlspecialchars($student['name']) ?>"
                                                 <?= $is_present ? 'checked' : '' ?> >
                                     </td>
                                     <?php endif; ?>
                                 </tr>
                                 <?php endwhile; ?>
                             <?php else: ?>
-                                <tr id="noDataRow"><td colspan="6" class="text-center" style="padding: 2rem; color: #6b7280;">No students are registered for this exam yet.</td></tr>
+                                <tr id="noDataRow"><td colspan="6" class="psm-u-center psm-u-muted">No students are registered for this exam yet.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
                 
-                <div id="noResults" class="empty-state hidden">
+                <div id="noResults" class="psm-empty psm-u-hidden">
                     <p>No students found matching your search.</p>
                 </div>
             </div>
@@ -287,15 +253,15 @@
     </div>
 
     <!-- Live Photo Modal -->
-    <div id="photoModal" class="modal-backdrop">
-        <div class="modal-content">
-            <span class="close-modal" id="closeModal">&times;</span>
-            <h3 id="modalStudentName" style="margin-top: 0; margin-bottom: 1.5rem; color: var(--text-dark); font-size: 1.25rem;">Student Name</h3>
+    <div id="photoModal" class="psm-modal">
+        <div class="psm-modal__panel" role="dialog" aria-modal="true" aria-labelledby="modalStudentName">
+            <h3 id="modalStudentName" class="psm-dialog__title">Student Name</h3>
+            <button type="button" class="psm-dialog__close psm-modal__close" id="closeModal" aria-label="Close">&times;</button>
             
-            <div style="min-height: 200px; display: flex; align-items: center; justify-content: center; background: #f3f4f6; border-radius: 0.5rem; overflow: hidden; border: 1px solid #e5e7eb;">
-                <img id="modalStudentImage" src="" alt="Live Capture" style="width: 100%; height: auto; max-height: 300px; object-fit: contain; display: none;">
-                <div id="modalLoading" style="color: #6b7280; font-weight: 500;">Loading capture...</div>
-                <div id="modalErrorMsg" style="color: #ef4444; font-weight: 500; display: none; padding: 1rem;">No face captured yet.</div>
+            <div class="psm-modal__media">
+                <img id="modalStudentImage" class="psm-modal__img" src="" alt="Live Capture">
+                <div id="modalLoading" class="psm-u-subtle">Loading capture...</div>
+                <div id="modalErrorMsg" class="psm-modal__error">No face captured yet.</div>
             </div>
         </div>
     </div>
@@ -362,7 +328,7 @@
                     }
                 });
                 document.getElementById('studentTable').style.display = visibleCount === 0 ? 'none' : 'table';
-                document.getElementById('noResults').classList.toggle('hidden', visibleCount > 0);
+                document.getElementById('noResults').classList.toggle('psm-u-hidden', visibleCount > 0);
             }
             if(searchInput) searchInput.addEventListener('keyup', filterRows);
 
@@ -391,14 +357,14 @@
                         .then(data => {
                             if (data.success) {
                                 if (isChecked) {
-                                    statusCell.innerHTML = '<span class="status-pill status-success">Attend</span>';
+                                    statusCell.innerHTML = '<span class="psm-status psm-status--success">Attend</span>';
                                     timeCell.textContent = data.timestamp_display;
                                 } else {
-                                    statusCell.innerHTML = '<span class="status-pill status-warning">Absent</span>';
+                                    statusCell.innerHTML = '<span class="psm-status psm-status--warning">Absent</span>';
                                     timeCell.textContent = '-';
                                 }
                             } else {
-                                alert("Failed to update attendance: " + data.error);
+                                PSM.alert("Failed to update attendance: " + data.error);
                                 this.checked = !isChecked; 
                             }
                         })
@@ -444,7 +410,7 @@
 
                 // --- SECURITY ALERTS LOGIC ---
             function fetchSecurityAlerts() {
-                fetch(`api-security-alerts.php?id=${SESSION_ID}`)
+                fetch(`api/api-security-alerts.php?id=${SESSION_ID}`)
                     .then(res => res.json())
                     .then(data => {
                         if (data.status === 'success') {
@@ -462,13 +428,13 @@
                             
                             data.alerts.forEach(alert => {
                                 const imgSrc = `serve-exam-image.php?sid=${SESSION_ID}&file=${alert.file}&t=${alert.time}`;
-                                const badgeColor = alert.type === 'Wrong Hall' ? 'background: #f59e0b;' : 'background: #ef4444;';
+                                const badgeClass = alert.type === 'Wrong Hall' ? 'psm-alert-card__badge--warning' : 'psm-alert-card__badge--danger';
                                 
                                 newHTML += `
-                                    <div style="flex: 0 0 160px; border: 1px solid #e5e7eb; border-radius: 0.5rem; overflow: hidden; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative;">
-                                        <span style="position: absolute; top: 0; left: 0; width: 100%; ${badgeColor} color: #fff; font-size: 0.75rem; font-weight: bold; text-align: center; padding: 0.25rem 0; z-index: 10;">${alert.type}</span>
-                                        <img src="${imgSrc}" alt="${alert.type}" style="width: 100%; height: 160px; object-fit: cover; cursor: pointer; margin-top: 1.5rem;" onclick="openAlertModal('${imgSrc}', '${alert.type}')">
-                                        <button onclick="dismissAlert('${alert.file}')" style="width: 100%; padding: 0.6rem; background: #f9fafb; color: #4b5563; border: none; border-top: 1px solid #e5e7eb; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.2s;">Dismiss</button>
+                                    <div class="psm-alert-card">
+                                        <span class="psm-alert-card__badge ${badgeClass}">${alert.type}</span>
+                                        <img class="psm-alert-card__img" src="${imgSrc}" alt="${alert.type}" onclick="openAlertModal('${imgSrc}', '${alert.type}')">
+                                        <button type="button" class="psm-alert-card__dismiss" onclick="dismissAlert('${alert.file}')">Dismiss</button>
                                     </div>
                                 `;
                             });
@@ -485,7 +451,7 @@
             
             // Make dismiss and modal functions accessible globally
             window.dismissAlert = function(filename) {
-                fetch(`api-security-alerts.php?id=${SESSION_ID}&action=delete`, {
+                fetch(`api/api-security-alerts.php?id=${SESSION_ID}&action=delete`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ file: filename })
@@ -512,7 +478,7 @@
             fetchSecurityAlerts();
 
                 setInterval(() => {
-                    fetch('api-exam-status-sync.php')
+                    fetch('api/api-exam-status-sync.php')
                     .then(res => res.json())
                     .then(statuses => {
                         const liveStatus = statuses[SESSION_ID];
@@ -522,8 +488,13 @@
                         }
                         
                         if (initialStatus !== 'ended' && liveStatus === 'ended') {
-                            alert("This exam session has officially ended. Redirecting to timetable.");
-                            window.location.href = "exam-timetable.php";
+                            // Mark handled first: this poller re-runs every 3s and must not queue
+                            // a second dialog. The native alert() used to block, so exactly one
+                            // alert + one redirect was the observable behaviour.
+                            initialStatus = 'ended';
+                            PSM.alert("This exam session has officially ended. Redirecting to timetable.").then(() => {
+                                window.location.href = "exam-timetable.php";
+                            });
                         }
                     })
                     .catch(err => console.error('Sync Error:', err));
@@ -531,6 +502,7 @@
             }
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>
 <?php 

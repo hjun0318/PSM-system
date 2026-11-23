@@ -23,9 +23,9 @@
     $column_check = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
     $has_section_col = mysqli_num_rows($column_check) > 0;
 
-    if (!$has_section_col) {
-        $error_msg = "System Warning: Please run 'ALTER TABLE registered_course ADD COLUMN section_id INT NULL;' in your database to fully enable section support.";
-    }
+    // if (!$has_section_col) {
+    //     $error_msg = "System Warning: Please run 'ALTER TABLE registered_course ADD COLUMN section_id INT NULL;' in your database to fully enable section support.";
+    // }
 
     // --- Handle Form Submissions (Register & Unregister) ---
     if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['action']) && $matric_id) {
@@ -42,7 +42,7 @@
             $check_result = mysqli_stmt_get_result($check_stmt);
 
             if (mysqli_num_rows($check_result) > 0) {
-                $error_msg = "You have already registered for $course_code.";
+                $error_msg = "You are already registered for $course_code. You cannot register for the same course under another section/session.";
             } else {
                 mysqli_begin_transaction($conn);
 
@@ -168,10 +168,28 @@
     mysqli_stmt_bind_param($my_courses_stmt, "s", $matric_id);
     mysqli_stmt_execute($my_courses_stmt);
     $my_courses_result = mysqli_stmt_get_result($my_courses_stmt);
+
+    $my_courses_list = [];
+    $registered_course_codes = [];
+    if ($my_courses_result) {
+        while ($row = mysqli_fetch_assoc($my_courses_result)) {
+            $my_courses_list[] = $row;
+            $registered_course_codes[] = $row['course_code'];
+        }
+    }
+
+    // Exclude already registered courses from available course catalog
+    $available_offered_courses = [];
+    foreach ($offered_courses as $code => $data) {
+        if (!in_array($code, $registered_course_codes)) {
+            $available_offered_courses[$code] = $data;
+        }
+    }
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Course Registration</title>
@@ -182,12 +200,18 @@
     <script src="js/sidebar.js"></script>
     <script src="js/register-course.js"></script>
     <style>
-        .grid-layout { display: grid; grid-template-columns: 1fr; gap: 2rem; }
+        .grid-layout { display: grid; grid-template-columns: 1fr; gap: 1.5rem; align-items: start; }
         @media (min-width: 1024px) { .grid-layout { grid-template-columns: 3fr 2fr; } }
         
         .grid-column-wrapper { min-width: 0; width: 100%; }
         .register-table { min-width: 100% !important; table-layout: fixed; }
-        .register-table th, .register-table td { word-wrap: break-word; white-space: normal; overflow-wrap: break-word; vertical-align: middle; }
+        .register-table th, .register-table td { 
+            padding: 0.85rem 1.15rem !important; 
+            word-wrap: break-word; 
+            white-space: normal; 
+            overflow-wrap: break-word; 
+            vertical-align: middle; 
+        }
         
         /* Unified Form Action Group */
         .action-group {
@@ -199,13 +223,13 @@
             margin-left: auto;
         }
         .action-group select {
-            border: 1px solid #d1d5db;
-            background: #ffffff;
+            border: 1px solid var(--psm-border-strong);
+            background: var(--psm-surface);
             border-radius: 0.35rem;
             padding: 0.4rem 0.75rem;
             font-size: 0.85rem;
             font-weight: 600;
-            color: #4b5563;
+            color: var(--psm-text-muted);
             outline: none;
             cursor: pointer;
             box-shadow: 0 1px 2px rgba(0,0,0,0.05);
@@ -224,8 +248,8 @@
             align-items: center;
             gap: 0.25rem;
         }
-        .btn-register:hover { background-color: #1d4ed8; }
-        .btn-register:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        .btn-register:hover { background-color: var(--psm-primary-hover); }
+        .btn-register:disabled { background-color: var(--psm-text-subtle); cursor: not-allowed; }
 
         /* Enrolled Courses Modern List */
         .enrolled-list {
@@ -238,34 +262,35 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
+            background: var(--psm-surface);
+            border: 1px solid var(--psm-border);
             border-left: 4px solid var(--primary-blue);
             padding: 1rem;
             border-radius: 0.5rem;
             box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-            transition: transform 0.2s;
+            transition: all var(--psm-dur) var(--psm-ease);
         }
-        .enrolled-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .enrolled-card:hover { transform: translateY(-2px); box-shadow: var(--psm-shadow-md); }
         .enrolled-info h4 { margin: 0 0 0.25rem 0; font-size: 1rem; color: var(--text-dark); }
         .enrolled-info p { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
-        .section-badge { background: #eff6ff; color: #1e40af; padding: 0.35rem 0.75rem; border-radius: 9999px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; border: 1px solid #bfdbfe; }
+        .section-badge { background: var(--psm-primary-soft); color: var(--psm-primary-soft-text); padding: 0.35rem 0.75rem; border-radius: 9999px; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; border: 1px solid var(--psm-primary-ring); }
         
         .empty-state-dashed {
             text-align: center;
             padding: 3rem 1.5rem;
-            border: 2px dashed #d1d5db;
+            border: 2px dashed var(--psm-border-strong);
             border-radius: 0.75rem;
-            background: #f9fafb;
-            color: #6b7280;
+            background: var(--psm-surface-2);
+            color: var(--psm-text-muted);
         }
         .empty-state-dashed svg { width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5; }
         
         /* Action Buttons */
         .btn-icon { padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; justify-content: center; }
-        .btn-delete { color: #dc2626; background: #fef2f2; }
-        .btn-delete:hover { background: #fee2e2; }
+        .btn-delete { color: var(--psm-danger); background: var(--psm-danger-soft); }
+        .btn-delete:hover { background: var(--psm-danger-soft); }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -281,28 +306,28 @@
 
         <main class="content-area">
             <?php if ($success_msg): ?>
-                <div style="background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; display: flex; align-items: center; gap: 0.75rem; font-weight: 500;">
+                <div style="background-color: var(--psm-success-soft); color: var(--psm-success-text); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid var(--psm-success-border); display: flex; align-items: center; gap: 0.75rem; font-weight: 500;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     <?= htmlspecialchars($success_msg) ?>
                 </div>
             <?php endif; ?>
 
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; display: flex; align-items: center; gap: 0.75rem; font-weight: 500;">
+                <div style="background-color: var(--psm-danger-soft); color: var(--psm-danger-text); padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid var(--psm-danger-border); display: flex; align-items: center; gap: 0.75rem; font-weight: 500;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.5rem; height: 1.5rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
             <div class="filter-bar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <div class="search-container" style="margin: 0; flex-grow: 1; max-width: 450px;">
-                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    <input type="text" id="courseSearch" class="search-input" placeholder="Search course code or name...">
+                <div class="psm-search" style="min-width: 320px; max-width: 440px; width: 100%;">
+                    <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="courseSearch" class="psm-input" placeholder="Search by course code or name&hellip;" aria-label="Search course code or name">
                 </div>
                 
-                <div style="background: #ffffff; padding: 0.6rem 1.25rem; border-radius: 9999px; border: 1px solid #d1d5db; font-weight: 600; color: #4b5563; font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-                    <span style="display: inline-block; width: 8px; height: 8px; background: #10b981; border-radius: 50%;"></span>
-                    Active Semester: <span style="color: #111827;"><?= htmlspecialchars($sem_label) ?></span>
+                <div style="background: var(--psm-surface); padding: 0.55rem 1.15rem; border-radius: 9999px; border: 1px solid var(--psm-border-strong); font-weight: 600; color: var(--psm-text-muted); font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+                    <span style="display: inline-block; width: 8px; height: 8px; background: var(--psm-success); border-radius: 50%;"></span>
+                    Active Semester: <span style="color: var(--psm-text);"><?= htmlspecialchars($sem_label) ?></span>
                 </div>
             </div>
 
@@ -320,8 +345,8 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php if(!empty($offered_courses)): ?>
-                                        <?php foreach($offered_courses as $code => $data): ?>
+                                    <?php if(!empty($available_offered_courses)): ?>
+                                        <?php foreach($available_offered_courses as $code => $data): ?>
                                             <tr class="course-row">
                                                 <td class="course-code font-medium" style="color: var(--primary-blue); font-size: 1.05rem;"><?= htmlspecialchars($code) ?></td>
                                                 <td class="course-name" style="color: var(--text-dark); font-weight: 500;"><?= htmlspecialchars($data['name']) ?></td>
@@ -349,9 +374,10 @@
                                     <?php else: ?>
                                         <tr>
                                             <td colspan="3">
-                                                <div class="empty-state-dashed" style="margin: 1rem; padding: 2rem;">
-                                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-                                                    <p style="margin: 0; font-size: 1rem; font-weight: 500;">No courses are currently offered for this semester.</p>
+                                                <div class="empty-state-dashed" style="margin: 1.5rem; padding: 2.5rem 1.5rem;">
+                                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                                    <p style="margin: 0; font-size: 1rem; font-weight: 600; color: var(--psm-text);">All Available Courses Registered</p>
+                                                    <p style="margin: 0.35rem 0 0 0; font-size: 0.85rem; color: var(--psm-text-muted);">You have registered for all offered courses in this semester, or no further courses are available.</p>
                                                 </div>
                                             </td>
                                         </tr>
@@ -361,10 +387,10 @@
                         </div>
 
                         <!-- Pagination -->
-                        <div class="pagination-controls" id="paginationControls" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-top: 1px solid var(--border-light); background-color: #f9fafb;">
-                            <button id="prevPageBtn" style="padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #fff; cursor: pointer; color: #374151; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: background 0.2s;">Previous</button>
-                            <span id="pageIndicator" style="font-size: 0.875rem; color: #4b5563; font-weight: 600;">Page 1</span>
-                            <button id="nextPageBtn" style="padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #fff; cursor: pointer; color: #374151; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: background 0.2s;">Next</button>
+                        <div class="pagination-controls" id="paginationControls" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-top: 1px solid var(--border-light); background-color: var(--psm-surface-2);">
+                            <button id="prevPageBtn" style="padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid var(--psm-border-strong); background: var(--psm-surface); cursor: pointer; color: var(--psm-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: background 0.2s;">Previous</button>
+                            <span id="pageIndicator" style="font-size: 0.875rem; color: var(--psm-text-muted); font-weight: 600;">Page 1</span>
+                            <button id="nextPageBtn" style="padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid var(--psm-border-strong); background: var(--psm-surface); cursor: pointer; color: var(--psm-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: background 0.2s;">Next</button>
                         </div>
                         
                         <div id="noCourses" class="hidden">
@@ -378,18 +404,18 @@
 
                 <!-- Right Column: My Enrolled Courses Widget -->
                 <div class="grid-column-wrapper">
-                    <div class="table-card" style="background: #f3f4f6; border: none; box-shadow: none;">
-                        <div style="padding: 1rem 0; margin-bottom: 0.5rem;">
-                            <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--text-dark); display: flex; align-items: center; gap: 0.5rem;">
+                    <div class="table-card" style="padding: 1.5rem; background: var(--psm-surface); border: 1px solid var(--psm-border); border-radius: 1rem; box-shadow: var(--psm-shadow-sm);">
+                        <div style="margin-bottom: 1.25rem; border-bottom: 1px solid var(--psm-border); padding-bottom: 0.75rem;">
+                            <h2 style="font-size: 1.15rem; font-weight: 700; color: var(--psm-text); display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem 0;">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 20px; height: 20px; color: var(--primary-blue);"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                 Your Enrolled Courses
                             </h2>
-                            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.85rem;">Review the courses you've selected for this semester.</p>
+                            <p style="margin: 0; color: var(--psm-text-muted); font-size: 0.85rem;">Review the courses you've selected for this semester.</p>
                         </div>
                         
                         <div class="enrolled-list" style="padding: 0;">
-                            <?php if ($my_courses_result && mysqli_num_rows($my_courses_result) > 0): ?>
-                                <?php while($row = mysqli_fetch_assoc($my_courses_result)): ?>
+                            <?php if (!empty($my_courses_list)): ?>
+                                <?php foreach($my_courses_list as $row): ?>
                                     <div class="enrolled-card">
                                         <div class="enrolled-info">
                                             <h4><?= htmlspecialchars($row['course_code']) ?></h4>
@@ -401,7 +427,7 @@
                                             <?php endif; ?>
                                             
                                             <!-- Unregister Form -->
-                                            <form action="register-course.php" method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to unregister from <?= htmlspecialchars($row['course_code']) ?>?');">
+                                            <form action="register-course.php" method="POST" style="margin: 0;" onsubmit="return PSM.ask(event,{title:'Unregister from this course?',message:'Are you sure you want to unregister from <?= htmlspecialchars($row['course_code']) ?>?',confirmText:'Unregister',tone:'danger',submit:this})">
                                                 <input type="hidden" name="action" value="unregister">
                                                 <input type="hidden" name="course_code" value="<?= htmlspecialchars($row['course_code']) ?>">
                                                 <button type="submit" class="btn-icon btn-delete" title="Unregister Course">
@@ -410,9 +436,9 @@
                                             </form>
                                         </div>
                                     </div>
-                                <?php endwhile; ?>
+                                <?php endforeach; ?>
                             <?php else: ?>
-                                <div class="empty-state-dashed" style="background: #ffffff;">
+                                <div class="empty-state-dashed" style="background: var(--psm-surface-2);">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
                                     <p style="margin: 0; font-size: 1rem; font-weight: 500;">You haven't registered for any courses yet.</p>
                                     <p style="margin: 0.5rem 0 0 0; font-size: 0.85rem;">Select a course from the catalog to get started.</p>
@@ -425,5 +451,6 @@
         </main>
     </div>
 
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

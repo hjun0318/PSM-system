@@ -13,6 +13,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Camera Status - Face Recognition Attendance</title>
@@ -28,7 +29,7 @@
         @media (min-width: 640px) { .camera-grid { grid-template-columns: repeat(2, 1fr); } }
         
         .camera-card {
-            background-color: var(--bg-white);
+            background-color: var(--psm-surface);
             border: 1px solid var(--border-light);
             border-radius: 1rem;
             padding: 1.5rem;
@@ -59,6 +60,7 @@
             font-weight: 700;
         }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -71,7 +73,7 @@
         ?>
 
         <main class="content-area">
-            <span class="page-badge" style="background-color: var(--bg-white); border: 1px solid var(--border-light); padding: 0.625rem 1.25rem; border-radius: 9999px; font-weight: 700; display: inline-block;">
+            <span class="page-badge" style="background-color: var(--psm-surface); border: 1px solid var(--border-light); padding: 0.625rem 1.25rem; border-radius: 9999px; font-weight: 700; display: inline-block;">
                 Exam Hall Selection
             </span>
 
@@ -95,5 +97,6 @@
         </main>
     </div>
     <script src="js/sidebar.js"></script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

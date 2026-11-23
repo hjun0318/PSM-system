@@ -20,6 +20,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Camera Details - Face Recognition Attendance</title>
@@ -29,20 +30,21 @@
         .page-header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
         .back-btn { color: var(--text-dark); transition: color 0.2s; display: flex; align-items: center; }
         .back-btn:hover { color: var(--primary-blue); }
-        .page-badge { background-color: var(--bg-white); border: 1px solid var(--border-light); padding: 0.625rem 1.25rem; border-radius: 9999px; font-weight: 700; }
+        .page-badge { background-color: var(--psm-surface); border: 1px solid var(--border-light); padding: 0.625rem 1.25rem; border-radius: 9999px; font-weight: 700; }
         
         .detail-grid { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
         @media (min-width: 1024px) { .detail-grid { grid-template-columns: 1fr 1fr; } }
         
-        .layout-card { background-color: var(--bg-white); border: 1px solid var(--border-light); border-radius: 1rem; padding: 2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 400px; position: relative; }
-        .seat-area { background-color: #f8fafc; border-radius: 0.5rem; width: 80%; height: 60%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--text-dark); margin-top: auto; }
+        .layout-card { background-color: var(--psm-surface); border: 1px solid var(--border-light); border-radius: 1rem; padding: 2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 400px; position: relative; }
+        .seat-area { background-color: var(--psm-surface-2); border-radius: 0.5rem; width: 80%; height: 60%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--text-dark); margin-top: auto; }
         
-        .camera-table { width: 100%; border-collapse: collapse; background-color: var(--bg-white); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-light); }
+        .camera-table { width: 100%; border-collapse: collapse; background-color: var(--psm-surface); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-light); }
         .camera-table th, .camera-table td { padding: 1rem; text-align: left; border-bottom: 1px solid var(--border-light); border-right: 1px solid var(--border-light); }
-        .camera-table th { background-color: #fafafa; font-weight: 700; }
+        .camera-table th { background-color: var(--psm-surface-2); font-weight: 700; }
         .camera-table th:last-child, .camera-table td:last-child { border-right: none; }
         .camera-table tr:last-child td { border-bottom: none; }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -71,7 +73,7 @@
                     <div class="seat-area">Seat Area</div>
                 </div>
 
-                <div style="padding: 1.5rem; background-color: var(--bg-white); border-radius: 1rem; border: 1px solid var(--border-light);">
+                <div style="padding: 1.5rem; background-color: var(--psm-surface); border-radius: 1rem; border: 1px solid var(--border-light);">
                     <table class="camera-table">
                         <thead>
                             <tr>
@@ -93,5 +95,6 @@
         </main>
     </div>
     <script src="js/sidebar.js"></script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

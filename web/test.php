@@ -13,6 +13,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - Face Recognition Attendance</title>
@@ -86,12 +87,12 @@
             border: 1px solid transparent;
         }
         .feed-item.alert {
-            background-color: #fef2f2;
-            border-color: #fecaca;
-            color: #991b1b;
+            background-color: var(--psm-danger-soft);
+            border-color: var(--psm-danger-border);
+            color: var(--psm-danger-text);
         }
         .feed-item.success {
-            background-color: #f8fafc;
+            background-color: var(--psm-surface-2);
             border-color: var(--border-light);
             color: var(--text-dark);
         }
@@ -113,6 +114,7 @@
             }
         }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -128,7 +130,7 @@
             <div class="stats-grid">
                 <div class="card stat-card">
                     <h3>Active Exams</h3>
-                    <p class="stat-number" id="stat-active" style="color: #2563eb;">2</p>
+                    <p class="stat-number" id="stat-active" style="color: var(--psm-primary);">2</p>
                 </div>
                 <div class="card stat-card">
                     <h3>Exams Today</h3>
@@ -136,20 +138,20 @@
                 </div>
                 <div class="card stat-card">
                     <h3>Live Attendance Rate</h3>
-                    <p class="stat-number" id="stat-rate" style="color: #10b981;">87%</p>
+                    <p class="stat-number" id="stat-rate" style="color: var(--psm-success);">87%</p>
                 </div>
                 <div class="card stat-card">
                     <h3>Active Security Alerts</h3>
-                    <p class="stat-number" id="stat-alerts" style="color: #ef4444;">1</p>
+                    <p class="stat-number" id="stat-alerts" style="color: var(--psm-danger);">1</p>
                 </div>
                 <div class="card stat-card">
                     <h3>Offline Cameras</h3>
-                    <p class="stat-number" id="stat-cameras" style="color: #f59e0b;">0</p>
+                    <p class="stat-number" id="stat-cameras" style="color: var(--psm-warning);">0</p>
                 </div>
-                <div class="card stat-card" style="border: 1px dashed #bfdbfe; background: #eff6ff;">
+                <div class="card stat-card" style="border: 1px dashed var(--psm-primary-soft); background: var(--psm-primary-soft);">
                     <h3>Pending Registrations</h3>
-                    <p class="stat-number" id="stat-unregistered" style="color: #1e3a8a;">12</p>
-                    <a href="send-reminders.php" style="font-size: 0.75rem; color: #2563eb; font-weight: 600; text-decoration: none;">Send Reminder Blast &rarr;</a>
+                    <p class="stat-number" id="stat-unregistered" style="color: var(--psm-primary-active);">12</p>
+                    <a href="send-reminders.php" style="font-size: 0.75rem; color: var(--psm-primary); font-weight: 600; text-decoration: none;">Send Reminder Blast &rarr;</a>
                 </div>
             </div>
 
@@ -157,8 +159,8 @@
             <div class="live-ops-grid">
                 <!-- Left: Active Exam Monitor -->
                 <div class="card" style="display: flex; flex-direction: column; gap: 1.5rem;">
-                    <h2 style="font-size: 1.125rem; font-weight: 700; color: #dc2626; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                        <span style="display: inline-block; width: 10px; height: 10px; background-color: #dc2626; border-radius: 50%;"></span> 
+                    <h2 style="font-size: 1.125rem; font-weight: 700; color: var(--psm-danger); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                        <span style="display: inline-block; width: 10px; height: 10px; background-color: var(--psm-danger); border-radius: 50%;"></span> 
                         Live Exam Monitor
                     </h2>
                     
@@ -185,20 +187,20 @@
                         <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; text-align: center; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-light);">
                             <div>
                                 <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">Present</div>
-                                <div style="font-size: 1.25rem; font-weight: 700; color: #10b981;">42</div>
+                                <div style="font-size: 1.25rem; font-weight: 700; color: var(--psm-success);">42</div>
                             </div>
                             <div>
                                 <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">Unverified</div>
-                                <div style="font-size: 1.25rem; font-weight: 700; color: #f59e0b;">3</div>
+                                <div style="font-size: 1.25rem; font-weight: 700; color: var(--psm-warning);">3</div>
                             </div>
                             <div>
                                 <div style="color: var(--text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase;">Absent</div>
-                                <div style="font-size: 1.25rem; font-weight: 700; color: #ef4444;">5</div>
+                                <div style="font-size: 1.25rem; font-weight: 700; color: var(--psm-danger);">5</div>
                             </div>
                         </div>
                         
                         <div style="margin-top: 1.5rem; text-align: right;">
-                            <a href="#" class="btn-status view-btn" style="background-color: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; text-decoration: none; padding: 0.5rem 1rem; border-radius: 0.5rem; font-size: 0.85rem;">Manage Session</a>
+                            <a href="#" class="btn-status view-btn" style="background-color: var(--psm-surface-3); color: var(--psm-text-muted); border: 1px solid var(--psm-border-strong); text-decoration: none; padding: 0.5rem 1rem; border-radius: 0.5rem; font-size: 0.85rem;">Manage Session</a>
                         </div>
                     </div>
                 </div>
@@ -301,7 +303,7 @@
                                         <span class="status-pill status-success">98% Present</span>
                                     </td>
                                     <td style="text-align: right;">
-                                        <button type="button" class="btn-icon" style="color: #dc2626; background: #fef2f2; padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer;">
+                                        <button type="button" class="btn-icon" style="color: var(--psm-danger); background: var(--psm-danger-soft); padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer;">
                                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1rem; height: 1rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                                         </button>
                                     </td>
@@ -314,5 +316,6 @@
             </div>
         </main>
     </div>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

@@ -51,13 +51,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Course - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/create-exam-session.css">
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -73,36 +74,38 @@
 
         <main class="content-area">
             
-            <div class="create-header">
-                <div class="create-header-left">
-                    <a href="manage-courses.php" class="back-btn">
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="course-management.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Course Management" aria-label="Back to Course Management">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     </a>
-                    <span class="page-badge">Edit Course</span>
+                    <h1 class="psm-page-header__title">Edit Course</h1>
                 </div>
-                
-                <button type="submit" form="editCourseForm" class="btn-create-submit">Save Updates</button>
+
+                <div class="psm-page-header__actions">
+                    <button type="submit" form="editCourseForm" class="psm-btn psm-btn--primary">Save Updates</button>
+                </div>
             </div>
 
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
-            <div class="form-card" style="max-width: 600px; margin: 0 auto;">
+            <div class="psm-panel psm-panel--pad psm-form-narrow">
                 <form id="editCourseForm" action="edit-course.php?id=<?= urlencode($course['course_code']) ?>" method="post">
-                    
-                    <div class="form-group" style="margin-bottom: 1.5rem;">
-                        <label>Course Code</label>
-                        <!-- Using readonly styling to prevent editing the primary key -->
-                        <input type="text" name="course_code_display" value="<?= htmlspecialchars($course['course_code']) ?>" readonly style="background-color: #f3f4f6; color: #6b7280; cursor: not-allowed; border-color: #d1d5db;">
-                        <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">The course code acts as a unique identifier and cannot be changed.</small>
+
+                    <div class="psm-field">
+                        <label class="psm-label" for="course_code_display">Course Code</label>
+                        <!-- Read-only: the course code is the primary key -->
+                        <input class="psm-input" type="text" id="course_code_display" name="course_code_display" value="<?= htmlspecialchars($course['course_code']) ?>" readonly>
+                        <small class="psm-help">The course code acts as a unique identifier and cannot be changed.</small>
                     </div>
 
-                    <div class="form-group">
-                        <label>Course Name</label>
-                        <input type="text" name="course_name" required value="<?= htmlspecialchars($course['course_name']) ?>">
+                    <div class="psm-field">
+                        <label class="psm-label" for="course_name">Course Name</label>
+                        <input class="psm-input" type="text" id="course_name" name="course_name" required value="<?= htmlspecialchars($course['course_name']) ?>">
                     </div>
 
                 </form>
@@ -111,5 +114,6 @@
         </main>
     </div>
 
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

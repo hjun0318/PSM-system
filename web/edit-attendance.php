@@ -58,6 +58,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Attendance - Face Recognition Attendance</title>
@@ -66,6 +67,7 @@
     <link rel="stylesheet" href="css/face-registration.css"> <!-- Reusing form styles -->
 
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -79,15 +81,20 @@
         ?>
 
         <main class="content-area">
-            <div class="page-header">
-                <a href="attendance-logging.php" class="back-btn">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                </a>
-                <span class="page-badge">Record ID: <?= htmlspecialchars($record['record_id']) ?></span>
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="attendance-logging.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Attendance Logging" aria-label="Back to Attendance Logging">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    </a>
+                    <div>
+                        <h1 class="psm-page-header__title">Edit Attendance Record</h1>
+                        <p class="psm-page-header__desc">Record ID <?= htmlspecialchars($record['record_id']) ?></p>
+                    </div>
+                </div>
             </div>
 
             <?php if (isset($error_msg)): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= $error_msg ?>
                 </div>
             <?php endif; ?>
@@ -95,30 +102,30 @@
             <form action="edit-attendance.php?id=<?= $record_id ?>" method="post">
                 <input type="hidden" name="record_id" value="<?= $record['record_id'] ?>">
                 
-                <div class="card info-card" style="max-width: 600px; margin: 0 auto;">
+                <div class="psm-panel psm-panel--pad psm-form-narrow">
                     
                     <!-- Read-Only Context Information -->
-                    <div class="form-group">
-                        <label>Student Name</label>
-                        <input type="text" value="<?= htmlspecialchars($record['name']) ?>" disabled style="background-color: #f3f4f6;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="ctx_name">Student Name</label>
+                        <input class="psm-input" type="text" id="ctx_name" value="<?= htmlspecialchars($record['name']) ?>" disabled>
                     </div>
 
-                    <div class="form-group">
-                        <label>Matric Number</label>
-                        <input type="text" value="<?= htmlspecialchars($record['matric_id']) ?>" disabled style="background-color: #f3f4f6;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="ctx_matric">Matric Number</label>
+                        <input class="psm-input" type="text" id="ctx_matric" value="<?= htmlspecialchars($record['matric_id']) ?>" disabled>
                     </div>
 
-                    <div class="form-group">
-                        <label>Exam Course</label>
-                        <input type="text" value="<?= htmlspecialchars($record['course_code']) ?>" disabled style="background-color: #f3f4f6;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="ctx_course">Exam Course</label>
+                        <input class="psm-input" type="text" id="ctx_course" value="<?= htmlspecialchars($record['course_code']) ?>" disabled>
                     </div>
 
-                    <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 1rem 0;">
+                    <hr class="psm-divider">
 
                     <!-- Editable Fields -->
-                    <div class="form-group">
-                        <label>Attendance Status</label>
-                        <select name="status" required>
+                    <div class="psm-field">
+                        <label class="psm-label" for="edit_status">Attendance Status</label>
+                        <select class="psm-select" name="status" id="edit_status" required>
                             <option value="Attend" <?= strtolower($record['status']) == 'attend' ? 'selected' : '' ?>>Attend</option>
                             <option value="Absent" <?= strtolower($record['status']) == 'absent' ? 'selected' : '' ?>>Absent</option>
                             <option value="Late" <?= strtolower($record['status']) == 'late' ? 'selected' : '' ?>>Late</option>
@@ -126,20 +133,20 @@
                         </select>
                     </div>
 
-                    <div class="form-group">
-                        <label>Time of Entry</label>
+                    <div class="psm-field">
+                        <label class="psm-label" for="edit_timestamp">Time of Entry</label>
                         <!-- HTML5 datetime-local requires YYYY-MM-DDThh:mm format -->
-                        <input type="datetime-local" name="timestamp" 
-                               value="<?= $record['timestamp'] ? date('Y-m-d\TH:i', strtotime($record['timestamp'])) : '' ?>">
+                        <input class="psm-input" type="datetime-local" id="edit_timestamp" name="timestamp" value="<?= $record['timestamp'] ? date('Y-m-d\TH:i', strtotime($record['timestamp'])) : '' ?>">
                     </div>
                     
-                    <div class="form-footer" style="margin-top: 1rem; padding-bottom: 0;">
-                        <button type="submit" class="btn btn-submit-large">Save Changes</button>
+                    <div class="psm-form-footer">
+                        <button type="submit" class="psm-btn psm-btn--primary psm-btn--lg">Save Changes</button>
                     </div>
                 </div>
             </form>
         </main>
     </div>
 
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

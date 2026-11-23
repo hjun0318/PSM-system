@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db:3306
--- Generation Time: Sep 23, 2026 at 06:39 AM
+-- Generation Time: Nov 23, 2026 at 06:44 AM
 -- Server version: 12.3.3-MariaDB-ubu2404
 -- PHP Version: 8.3.33
 
@@ -120,7 +120,7 @@ CREATE TABLE `exam_session` (
   `exam_hall_id` int(11) NOT NULL,
   `status` varchar(50) NOT NULL,
   `is_auto_start` tinyint(1) NOT NULL DEFAULT 0,
-  `is_auto_end` tinyint(1) NOT NULL DEFAULT 0
+  `is_auto_end` tinyint(1) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -187,7 +187,6 @@ CREATE TABLE `recognition_event` (
 
 CREATE TABLE `registered_course` (
   `registered_course_id` int(11) NOT NULL,
-  `section_id` int(11) NOT NULL,
   `matric_id` varchar(50) NOT NULL,
   `course_code` varchar(20) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -229,6 +228,21 @@ CREATE TABLE `session_invigilator` (
   `session_id` int(11) NOT NULL,
   `role` varchar(50) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `short_leave`
+--
+
+CREATE TABLE `short_leave` (
+  `leave_id` int(11) NOT NULL,
+  `session_id` int(11) NOT NULL,
+  `matric_id` varchar(50) NOT NULL,
+  `leave_time` datetime NOT NULL,
+  `return_time` datetime DEFAULT NULL,
+  `duration` int(11) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -365,6 +379,14 @@ ALTER TABLE `session_invigilator`
   ADD KEY `session_id` (`session_id`);
 
 --
+-- Indexes for table `short_leave`
+--
+ALTER TABLE `short_leave`
+  ADD PRIMARY KEY (`leave_id`),
+  ADD KEY `session_id` (`session_id`),
+  ADD KEY `matric_id` (`matric_id`);
+
+--
 -- Indexes for table `student`
 --
 ALTER TABLE `student`
@@ -459,6 +481,12 @@ ALTER TABLE `session_invigilator`
   MODIFY `session_invigilator_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `short_leave`
+--
+ALTER TABLE `short_leave`
+  MODIFY `leave_id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
@@ -514,6 +542,13 @@ ALTER TABLE `invigilator`
 ALTER TABLE `session_invigilator`
   ADD CONSTRAINT `1` FOREIGN KEY (`invigilator_id`) REFERENCES `invigilator` (`invigilator_id`) ON DELETE CASCADE,
   ADD CONSTRAINT `2` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `short_leave`
+--
+ALTER TABLE `short_leave`
+  ADD CONSTRAINT `short_leave_ibfk_1` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `short_leave_ibfk_2` FOREIGN KEY (`matric_id`) REFERENCES `student` (`matric_id`) ON DELETE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

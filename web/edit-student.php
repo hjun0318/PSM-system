@@ -43,6 +43,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <title>Edit Student - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -50,6 +51,7 @@
     <link rel="stylesheet" href="css/face-registration.css">
     
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -63,36 +65,41 @@
         ?>
 
         <main class="content-area">
-            <div class="page-header">
-                <a href="student-management.php" class="back-btn">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                </a>
-                <span class="page-badge">Editing: <?= htmlspecialchars($student['matric_id']) ?></span>
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="student-management.php" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back to Student Management" aria-label="Back to Student Management">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                    </a>
+                    <div>
+                        <h1 class="psm-page-header__title">Edit Student</h1>
+                        <p class="psm-page-header__desc">Matric Number <?= htmlspecialchars($student['matric_id']) ?></p>
+                    </div>
+                </div>
             </div>
 
             <form action="edit-student.php" method="post">
                 <input type="hidden" name="user_id" value="<?= $student['user_id'] ?>">
                 
-                <div class="card info-card" style="max-width: 600px; margin: 0 auto; padding: 2rem; background: #ffffff; border-radius: 1rem; border: 1px solid #e5e7eb;">
-                    
-                    <div class="form-group" style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Matric Number (Read-only)</label>
-                        <input type="text" value="<?= htmlspecialchars($student['matric_id']) ?>" disabled style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background-color: #f3f4f6; cursor: not-allowed; text-transform: uppercase;">
+                <div class="psm-panel psm-panel--pad psm-form-narrow">
+
+                    <div class="psm-field">
+                        <label class="psm-label" for="edit_matric">Matric Number (Read-only)</label>
+                        <input class="psm-input psm-u-uppercase" type="text" id="edit_matric" value="<?= htmlspecialchars($student['matric_id']) ?>" disabled>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Full Name</label>
-                        <input type="text" name="name" required value="<?= htmlspecialchars($student['name']) ?>" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()">
+                    <div class="psm-field">
+                        <label class="psm-label" for="edit_name">Full Name</label>
+                        <input class="psm-input psm-u-uppercase" type="text" id="edit_name" name="name" required value="<?= htmlspecialchars($student['name']) ?>" oninput="this.value = this.value.toUpperCase()">
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Email</label>
-                        <input type="email" name="email" required value="<?= htmlspecialchars($student['email']) ?>" style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="edit_email">Email</label>
+                        <input class="psm-input" type="email" id="edit_email" name="email" required value="<?= htmlspecialchars($student['email']) ?>">
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Faculty</label>
-                        <select name="faculty" id="facultySelect" required style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: white;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="facultySelect">Faculty</label>
+                        <select class="psm-select" name="faculty" id="facultySelect" required>
                             <option value="">Select a Faculty</option>
                             <option value="FKAAB" <?= $student['faculty'] == 'FKAAB' ? 'selected' : '' ?>>FKAAB</option>
                             <option value="FKEE" <?= $student['faculty'] == 'FKEE' ? 'selected' : '' ?>>FKEE</option>
@@ -104,16 +111,16 @@
                         </select>
                     </div>
 
-                    <div class="form-group">
-                        <label style="display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem;">Programme</label>
-                        <select name="programme" id="programmeSelect" required style="width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: white;">
+                    <div class="psm-field">
+                        <label class="psm-label" for="programmeSelect">Programme</label>
+                        <select class="psm-select" name="programme" id="programmeSelect" required>
                             <!-- Pre-populate with the student's existing programme -->
                             <option value="<?= htmlspecialchars($student['programme']) ?>" selected><?= htmlspecialchars($student['programme']) ?></option>
                         </select>
                     </div>
                     
-                    <div class="form-footer" style="margin-top: 2rem; padding-bottom: 0; text-align: right;">
-                        <button type="submit" style="background: #2563eb; color: white; border: none; padding: 0.8rem 2rem; border-radius: 9999px; font-weight: 600; font-size: 1rem; cursor: pointer;">Save Changes</button>
+                    <div class="psm-form-footer">
+                        <button type="submit" class="psm-btn psm-btn--primary psm-btn--lg">Save Changes</button>
                     </div>
                 </div>
             </form>
@@ -153,5 +160,6 @@
             }
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

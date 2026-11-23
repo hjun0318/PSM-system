@@ -75,7 +75,7 @@ function startCameraUI() {
 
     // SECURITY CHECK: Browsers block camera if not on localhost or HTTPS
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert("CAMERA BLOCKED: Your browser is blocking camera access. \n\nYou MUST run this site on 'http://localhost' or use a secure 'https://' connection.");
+        PSM.alert("CAMERA BLOCKED: Your browser is blocking camera access. \n\nYou MUST run this site on 'http://localhost' or use a secure 'https://' connection.");
         return;
     }
 
@@ -93,11 +93,11 @@ function startCameraUI() {
         .catch(function(error) {
             console.error("Camera access error:", error);
             if (error.name === 'NotAllowedError') {
-                alert("Permission Denied: Please change your site settings to allow the camera.");
+                PSM.alert("Permission Denied: Please change your site settings to allow the camera.");
             } else if (error.name === 'NotFoundError') {
-                alert("No camera found on this device.");
+                PSM.alert("No camera found on this device.");
             } else {
-                alert("Error starting camera: " + error.message);
+                PSM.alert("Error starting camera: " + error.message);
             }
         });
 }
@@ -109,7 +109,7 @@ function capturePicture() {
     const gallery = document.getElementById('photoGallery');
 
     if (!videoStream) {
-        alert("Please start the camera first!");
+        PSM.alert("Please start the camera first!");
         return;
     }
 

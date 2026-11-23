@@ -11,11 +11,11 @@
     $message = "";
     if (isset($_GET['status'])) {
         if ($_GET['status'] == 'deleted') {
-            $message = "<div style='background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; text-align: center; font-weight: 500;'>Camera deleted successfully.</div>";
+            $message = "<div class='psm-alert psm-alert--success' role='status'>Camera deleted successfully.</div>";
         } elseif ($_GET['status'] == 'added') {
-            $message = "<div style='background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; text-align: center; font-weight: 500;'>New camera added successfully.</div>";
+            $message = "<div class='psm-alert psm-alert--success' role='status'>New camera added successfully.</div>";
         } elseif ($_GET['status'] == 'updated') {
-            $message = "<div style='background-color: #dcfce7; color: #166534; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #bbf7d0; text-align: center; font-weight: 500;'>Camera updated successfully.</div>";
+            $message = "<div class='psm-alert psm-alert--success' role='status'>Camera updated successfully.</div>";
         }
     }
 
@@ -29,6 +29,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Camera Management - Face Recognition Attendance</title>
@@ -49,6 +50,7 @@
             font-size: 0.85rem;
         }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
     <div id="sidebarBackdrop" class="backdrop" onclick="closeNav()"></div>
@@ -61,26 +63,31 @@
         ?>
         <main class="content-area">
             
-            <div class="action-bar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--text-dark);">System Cameras</h2>
-                <a href="add-camera.php" class="btn-add-student" style="background: var(--primary-blue); color: white; padding: 0.625rem 1.25rem; border-radius: 0.5rem; text-decoration: none; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    Add New Camera
-                </a>
+            <div class="psm-page-header">
+                <div>
+                    <h2 class="psm-page-header__title">System Cameras</h2>
+                    <p class="psm-page-header__desc">Hall cameras, their RTSP source and live status.</p>
+                </div>
+                <div class="psm-page-header__actions">
+                    <a href="add-camera.php" class="psm-btn psm-btn--primary">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Add New Camera
+                    </a>
+                </div>
             </div>
 
             <?= $message ?>
 
-            <div class="table-card">
-                <div class="table-responsive">
-                    <table class="data-table" id="cameraTable">
+            <div class="psm-panel">
+                <div class="psm-table-wrap">
+                    <table class="psm-table" id="cameraTable">
                         <thead>
                             <tr>
                                 <th>Camera ID</th>
                                 <th>Exam Hall Location</th>
                                 <th>RTSP Stream URL</th>
                                 <th>Live Status</th>
-                                <th class="text-right">Actions</th>
+                                <th class="psm-table__actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -92,23 +99,23 @@
                                     <td><span class="rtsp-text" title="<?= htmlspecialchars($cam['rtsp']) ?>"><?= htmlspecialchars($cam['rtsp']) ?></span></td>
                                     <td class="status-cell">
                                         <?php if(strtolower($cam['operational_status']) == 'active'): ?>
-                                            <span class="status-pill status-success">Active</span>
+                                            <span class="psm-status psm-status--success">Active</span>
                                         <?php else: ?>
-                                            <span class="status-pill status-warning">Offline</span>
+                                            <span class="psm-status psm-status--warning">Offline</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-right">
-                                        <div class="action-buttons" style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-                                            <button type="button" class="btn-icon btn-preview" title="Live Preview" data-cam-id="<?= $cam['camera_id'] ?>" style="color: #10b981; background: #dcfce7; padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer; transition: opacity 0.2s;">
-                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                    <td class="psm-table__actions">
+                                        <div class="psm-u-row psm-u-row-end psm-u-row-nowrap">
+                                            <button type="button" class="psm-btn psm-btn--icon psm-btn--ghost-success btn-preview" title="Live Preview" aria-label="Open live preview for camera <?= htmlspecialchars($cam['camera_id']) ?>" data-cam-id="<?= $cam['camera_id'] ?>">
+                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                                             </button>
-                                            <a href="edit-camera.php?id=<?= $cam['camera_id'] ?>" class="btn-icon btn-edit" title="Edit Camera" style="color: #2563eb; background: #eff6ff; padding: 0.4rem; border-radius: 0.3rem;">
-                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                            <a href="edit-camera.php?id=<?= $cam['camera_id'] ?>" class="psm-btn psm-btn--icon psm-btn--ghost-brand" title="Edit Camera" aria-label="Edit camera <?= htmlspecialchars($cam['camera_id']) ?>">
+                                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                             </a>
-                                            <form action="delete-camera.php" method="POST" onsubmit="return confirm('Are you sure you want to delete this camera permanently?');" style="margin: 0;">
+                                            <form action="delete-camera.php" method="POST" onsubmit="return PSM.ask(event,{title:'Delete this camera?',message:'Are you sure you want to delete this camera permanently?',confirmText:'Delete',tone:'danger',submit:this})" style="margin: 0;">
                                                 <input type="hidden" name="camera_id" value="<?= $cam['camera_id'] ?>">
-                                                <button type="submit" class="btn-icon btn-delete" title="Delete Camera" style="color: #dc2626; background: #fef2f2; padding: 0.4rem; border-radius: 0.3rem; border: none; cursor: pointer;">
-                                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 1.25rem; height: 1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                <button type="submit" class="psm-btn psm-btn--icon psm-btn--ghost-danger" title="Delete Camera" aria-label="Delete camera <?= htmlspecialchars($cam['camera_id']) ?>">
+                                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                                 </button>
                                             </form>
                                         </div>
@@ -117,7 +124,12 @@
                                 <?php endwhile; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">No cameras found. Add a new camera to get started.</td>
+                                    <td colspan="5">
+                                        <div class="psm-empty">
+                                            <p class="psm-empty__title">No cameras found</p>
+                                            <p class="psm-empty__text">Add a new camera to start monitoring exam halls.</p>
+                                        </div>
+                                    </td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
@@ -141,7 +153,7 @@
 
             // Live Status Polling (Optimized: 1 request instead of N requests)
             function checkCameraStatuses() {
-                fetch('api-check-camera.php')
+                fetch('api/api-check-camera.php')
                 .then(response => response.json())
                 .then(result => {
                     if (result.status === 'success') {
@@ -154,14 +166,14 @@
                             
                             if (cameraData[camId]) {
                                 if (cameraData[camId] === 'active') {
-                                    statusCell.innerHTML = '<span class="status-pill status-success">Active</span>';
+                                    statusCell.innerHTML = '<span class="psm-status psm-status--success">Active</span>';
                                     if (previewBtn) {
                                         previewBtn.disabled = false;
                                         previewBtn.style.opacity = '1';
                                         previewBtn.style.cursor = 'pointer';
                                     }
                                 } else {
-                                    statusCell.innerHTML = '<span class="status-pill status-warning">Offline</span>';
+                                    statusCell.innerHTML = '<span class="psm-status psm-status--warning">Offline</span>';
                                     if (previewBtn) {
                                         previewBtn.disabled = true;
                                         previewBtn.style.opacity = '0.4';
@@ -179,5 +191,6 @@
             setInterval(checkCameraStatuses, 3000);
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

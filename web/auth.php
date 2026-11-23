@@ -12,10 +12,13 @@ if (!isset($_SESSION['user_id']) || !isset($_SESSION['role'])) {
     exit();
 }
 
-date_default_timezone_set('America/New_York');
+date_default_timezone_set('Asia/Kuala_Lumpur');
 
 $current_page = basename($_SERVER['PHP_SELF']);
 $user_role = strtolower($_SESSION['role']);
+if ($user_role === 'exam invigilator') {
+    $user_role = 'invigilator';
+}
 
 $shared_pages = ['homepage.php', 'logout.php'];
 
@@ -62,11 +65,14 @@ $role_permissions = [
         'view-camera.php',
         'exam-session-management.php',
         'view-exam-session.php',
-        'exam-scheduling-old.php',
         'camera-status.php',
         'course-offering-management.php',
         'report.php',
-        'process-report.php'
+        'process-report.php',
+        'api-short-leave.php',
+        'api-session-live-state.php',
+        'test-suite.php',
+        'api-test-db-tools.php'
     ],
     
     'invigilator' => [
@@ -85,6 +91,14 @@ $role_permissions = [
         'api-toggle-autostart.php',
         'exam-session-management.php',
         'view-exam-session.php',
+        'invigilator-camera-status.php',
+        'api-short-leave.php',
+        'api-session-live-state.php',
+        'view-camera.php',
+        'camera-status.php',
+        'stream-proxy.php',
+        'api-check-camera.php',
+        'serve-image.php',
         'report.php',
         'process-report.php'
     ],

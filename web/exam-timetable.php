@@ -2,7 +2,9 @@
     require_once "db.php";
     include "auth.php";
 
-    // Fetch real data from the database using LEFT JOIN for the exam hall
+    // Legacy page retired: Redirect to the modern Exam Session Management module
+    header("Location: exam-session-management.php");
+    exit();
     $query = "SELECT es.*, c.course_name, eh.location
                FROM exam_session es
                JOIN course c ON es.course_code = c.course_code
@@ -28,6 +30,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exam Timetable - Face Recognition Attendance</title>
@@ -35,6 +38,7 @@
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/invigilator-timetable.css">
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -87,13 +91,13 @@
                                 <div class="exam-card-action" style="display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; width: 100%; flex-wrap: wrap;">
                                     
                                     <!-- View Students Button -->
-                                    <a href="view-exam-student.php?id=<?= $exam['session_id'] ?>" class="btn-status view-btn" style="background-color: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; text-decoration: none;">
+                                    <a href="view-exam-student.php?id=<?= $exam['session_id'] ?>" class="btn-status view-btn" style="background-color: var(--psm-surface-3); color: var(--psm-text-muted); border: 1px solid var(--psm-border-strong); text-decoration: none;">
                                         View Students
                                     </a>
 
                                     <!-- Admin Only Edit Button -->
                                     <?php if (in_array(strtolower($_SESSION['role'] ?? ''), ['admin', 'administrator'])): ?>
-                                        <a href="edit-exam.php?id=<?= $exam['session_id'] ?>&return_page=exam-timetable.php" class="btn-status edit-btn" style="background-color: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; text-decoration: none;">
+                                        <a href="edit-exam.php?id=<?= $exam['session_id'] ?>&return_page=exam-timetable.php" class="btn-status edit-btn" style="background-color: var(--psm-primary-soft); color: var(--psm-primary); border: 1px solid var(--psm-primary-soft); text-decoration: none;">
                                             Edit
                                         </a>
                                     <?php endif; ?>
@@ -102,20 +106,20 @@
                                     <?php if(in_array(strtolower($exam['status']), ['off', 'error'])): ?>
                                         
                                         <!-- Auto-Start Toggle -->
-                                        <div style="display: flex; align-items: center; gap: 0.5rem; margin-right: 1rem; padding: 0.4rem 0.8rem; background: #f3f4f6; border-radius: 0.5rem; border: 1px solid #e5e7eb;">
+                                        <div style="display: flex; align-items: center; gap: 0.5rem; margin-right: 1rem; padding: 0.4rem 0.8rem; background: var(--psm-surface-3); border-radius: 0.5rem; border: 1px solid var(--psm-border);">
                                             <input type="checkbox" class="autostart-toggle" data-session-id="<?= $exam['session_id'] ?>" id="auto_<?= $exam['session_id'] ?>" <?= isset($exam['is_auto_start']) && $exam['is_auto_start'] ? 'checked' : '' ?> style="cursor: pointer;">
-                                            <label for="auto_<?= $exam['session_id'] ?>" style="font-size: 0.85rem; font-weight: 600; color: #4b5563; cursor: pointer; margin: 0;">Auto-Start</label>
+                                            <label for="auto_<?= $exam['session_id'] ?>" style="font-size: 0.85rem; font-weight: 600; color: var(--psm-text-muted); cursor: pointer; margin: 0;">Auto-Start</label>
                                         </div>
 
                                         <?php if(strtolower($exam['status']) === 'error'): ?>
-                                            <span style="color: #dc2626; font-size: 0.8rem; font-weight: bold; margin-right: 10px;">⚠️ Start Failed</span>
+                                            <span style="color: var(--psm-danger); font-size: 0.8rem; font-weight: bold; margin-right: 10px;">⚠️ Start Failed</span>
                                         <?php endif; ?>
                                         
                                         <?php if ($current_time > $exam_end): ?>
-                                            <button class="btn-status" disabled style="background-color: #e5e7eb; color: #9ca3af; border: none;">Date Passed</button>
+                                            <button class="btn-status" disabled style="background-color: var(--psm-border); color: var(--psm-text-subtle); border: none;">Date Passed</button>
                                         <?php elseif ($minutes_to_start > 30): ?>
                                             <?php $seconds_until_unlock = ($exam_start - (30 * 60)) - $current_time; ?>
-                                            <button class="btn-status too-early-btn" data-seconds-left="<?= $seconds_until_unlock ?>" disabled style="background-color: #e5e7eb; color: #9ca3af; border: none;" title="Unlocks 30 mins before the exam">Too Early</button>
+                                            <button class="btn-status too-early-btn" data-seconds-left="<?= $seconds_until_unlock ?>" disabled style="background-color: var(--psm-border); color: var(--psm-text-subtle); border: none;" title="Unlocks 30 mins before the exam">Too Early</button>
                                         <?php else: ?>
                                             <form action="update-session.php" method="POST" style="margin: 0;">
                                                 <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
@@ -125,14 +129,14 @@
                                         <?php endif; ?>
 
                                     <?php elseif(strtolower($exam['status']) === 'starting'): ?>
-                                        <button class="btn-status" style="background-color: #f59e0b; color: white; border-color: #d97706; cursor: wait;" disabled>Initializing...</button>
+                                        <button class="btn-status" style="background-color: var(--psm-warning); color: white; border-color: var(--psm-warning); cursor: wait;" disabled>Initializing...</button>
                                     <?php elseif(strtolower($exam['status']) === 'active'): ?>
                                         <div style="display: flex; gap: 0.5rem; align-items: center;">
                                             <span class="status-pill status-success" style="padding: 0.625rem 1rem; border-radius: 9999px;">Active</span>
                                             <form action="update-session.php" method="POST" style="margin: 0;">
                                                 <input type="hidden" name="session_id" value="<?= $exam['session_id'] ?>">
                                                 <input type="hidden" name="action" value="end">
-                                                <button type="submit" class="btn-status end-btn" style="background-color: #fef2f2; color: #dc2626; border-color: #fecaca;">End Session</button>
+                                                <button type="submit" class="btn-status end-btn" style="background-color: var(--psm-danger-soft); color: var(--psm-danger-text); border-color: var(--psm-danger-border);">End Session</button>
                                             </form>
                                         </div>
                                     <?php endif; ?>
@@ -148,17 +152,17 @@
 
             <!-- SECTION 2: Completed Exams -->
             <div>
-                <h2 style="font-size: 1.25rem; font-weight: 700; color: #6b7280; margin-bottom: 1rem; border-bottom: 2px solid var(--border-light); padding-bottom: 0.5rem;">Completed Sessions</h2>
+                <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--psm-text-muted); margin-bottom: 1rem; border-bottom: 2px solid var(--border-light); padding-bottom: 0.5rem;">Completed Sessions</h2>
                 
                 <?php if (!empty($ended_exams) && count($ended_exams) > 0): ?>
                     <div class="exam-cards-grid">
                         <?php foreach($ended_exams as $exam): ?>
-                            <div class="exam-card" style="background-color: #f9fafb; border-color: #e5e7eb; opacity: 0.85;">
-                                <div class="exam-card-header" style="background-color: #e5e7eb; color: #4b5563;">
+                            <div class="exam-card" style="background-color: var(--psm-surface-2); border-color: var(--psm-border); opacity: 0.85;">
+                                <div class="exam-card-header" style="background-color: var(--psm-border); color: var(--psm-text-muted);">
                                     <h2><?= htmlspecialchars($exam['course_code']) ?> <?= htmlspecialchars($exam['course_name']) ?></h2>
                                 </div>
                                 
-                                <div class="exam-card-body" style="color: #6b7280;">
+                                <div class="exam-card-body" style="color: var(--psm-text-muted);">
                                     <p><strong>Date:</strong> <?= htmlspecialchars($exam['exam_date']) ?></p>
                                     <p><strong>Official Time:</strong> <?= date("g:i A", strtotime($exam['start_time'])) ?> - <?= date("g:i A", strtotime($exam['end_time'])) ?></p>
                                     <?php if (!empty($exam['auto_start_time']) || !empty($exam['auto_end_time'])): ?>
@@ -172,17 +176,17 @@
                                     <p><strong>Location:</strong> <?= htmlspecialchars($exam['location'] ?? 'Unassigned') ?></p>
                                     
                                     <div class="exam-card-action" style="display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; width: 100%;">
-                                        <a href="view-exam-student.php?id=<?= $exam['session_id'] ?>" class="btn-status view-btn" style="background-color: #ffffff; color: #6b7280; border: 1px solid #d1d5db; text-decoration: none;">
+                                        <a href="view-exam-student.php?id=<?= $exam['session_id'] ?>" class="btn-status view-btn" style="background-color: var(--psm-surface); color: var(--psm-text-muted); border: 1px solid var(--psm-border-strong); text-decoration: none;">
                                             View Report
                                         </a>
 
                                         <?php if (in_array(strtolower($_SESSION['role'] ?? ''), ['admin', 'administrator'])): ?>
-                                            <a href="edit-exam.php?id=<?= $exam['session_id'] ?>&return_page=exam-timetable.php" class="btn-status edit-btn" style="background-color: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; text-decoration: none;">
+                                            <a href="edit-exam.php?id=<?= $exam['session_id'] ?>&return_page=exam-timetable.php" class="btn-status edit-btn" style="background-color: var(--psm-primary-soft); color: var(--psm-primary); border: 1px solid var(--psm-primary-soft); text-decoration: none;">
                                                 Edit
                                             </a>
                                         <?php endif; ?>
 
-                                        <button class="btn-status ended" style="background-color: #e5e7eb; color: #9ca3af; border: none;" disabled>Ended</button>
+                                        <button class="btn-status ended" style="background-color: var(--psm-border); color: var(--psm-text-subtle); border: none;" disabled>Ended</button>
                                     </div>
                                 </div>
                             </div>
@@ -221,7 +225,9 @@
                     transition: opacity 0.5s ease;
                     max-width: 350px;
                 `;
-                popup.innerHTML = `<div>${message}</div>`;
+                const popupText = document.createElement('div');
+                popupText.textContent = message;
+                popup.appendChild(popupText);
                 document.body.appendChild(popup);
 
                 setTimeout(() => {
@@ -231,7 +237,7 @@
             }
 
             function fetchActiveExams() {
-                fetch('api-active-exams.php')
+                fetch('api/api-active-exams.php')
                     .then(response => response.json())
                     .then(data => {
                         if (data.status === 'success') {
@@ -272,7 +278,7 @@
 
             function renderActiveExams(exams) {
                 activeExamsContainer.style.display = 'flex';
-                let htmlContent = '<h2 style="font-size: 1.125rem; font-weight: 700; color: #dc2626; margin: 0; display: flex; align-items: center; gap: 0.5rem;"><span style="display: inline-block; width: 10px; height: 10px; background-color: #dc2626; border-radius: 50%; animation: pulse 2s infinite;"></span> Live Exam Sessions</h2>';
+                let htmlContent = '<h2 style="font-size: 1.125rem; font-weight: 700; color: var(--psm-danger); margin: 0; display: flex; align-items: center; gap: 0.5rem;"><span style="display: inline-block; width: 10px; height: 10px; background-color: var(--psm-danger); border-radius: 50%; animation: pulse 2s infinite;"></span> Live Exam Sessions</h2>';
 
                 exams.forEach(exam => {
                     const isStarting = exam.status.toLowerCase() === 'starting';
@@ -280,14 +286,14 @@
                     let statusUI = '';
                     if (isStarting) {
                         statusUI = `
-                            <div style="text-align: center; background-color: #fef3c7; padding: 0.75rem 1.5rem; border-radius: 0.5rem; border: 1px solid #fde68a;">
-                                <span style="display: block; font-size: 0.8rem; color: #92400e; text-transform: uppercase; font-weight: 600;">Camera Initializing...</span>
-                                <strong style="font-size: 1rem; color: #b45309;">Please Wait</strong>
+                            <div style="text-align: center; background-color: var(--psm-warning-soft); padding: 0.75rem 1.5rem; border-radius: 0.5rem; border: 1px solid #fde68a;">
+                                <span style="display: block; font-size: 0.8rem; color: var(--psm-warning-text); text-transform: uppercase; font-weight: 600;">Camera Initializing...</span>
+                                <strong style="font-size: 1rem; color: var(--psm-warning-text);">Please Wait</strong>
                             </div>
                         `;
                     } else {
                         statusUI = `
-                            <div style="text-align: center; background-color: #f3f4f6; padding: 0.75rem 1.5rem; border-radius: 0.5rem;">
+                            <div style="text-align: center; background-color: var(--psm-surface-3); padding: 0.75rem 1.5rem; border-radius: 0.5rem;">
                                 <span style="display: block; font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">Live Attendance</span>
                                 <strong style="font-size: 1.25rem; color: var(--primary-blue);">${exam.stats.present} / ${exam.stats.total}</strong>
                             </div>
@@ -307,12 +313,12 @@
                         ${statusUI}
 
                         <div style="display: flex; gap: 0.75rem; align-items: center;">
-                            <a href="view-exam-student.php?id=${exam.session_id}" class="btn-status view-btn" style="background-color: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; text-decoration: none; padding: 0.5rem 1rem; border-radius: 0.5rem;">View Students</a>
+                            <a href="view-exam-student.php?id=${exam.session_id}" class="btn-status view-btn" style="background-color: var(--psm-surface-3); color: var(--psm-text-muted); border: 1px solid var(--psm-border-strong); text-decoration: none; padding: 0.5rem 1rem; border-radius: 0.5rem;">View Students</a>
                             
-                            <form action="update-session.php" method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to end this exam session? The camera feed will be terminated immediately.');">
+                            <form action="update-session.php" method="POST" style="margin: 0;" onsubmit="return PSM.ask(event,{title:'End this exam session?',message:'Are you sure you want to end this exam session? The camera feed will be terminated immediately.',confirmText:'End session',tone:'danger',submit:this})">
                                 <input type="hidden" name="session_id" value="${exam.session_id}">
                                 <input type="hidden" name="action" value="end">
-                                <button type="submit" class="btn-status end-btn" style="background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 600;">End Session</button>
+                                <button type="submit" class="btn-status end-btn" style="background-color: var(--psm-danger-soft); color: var(--psm-danger-text); border: 1px solid var(--psm-danger-border); padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; font-weight: 600;">End Session</button>
                             </form>
                         </div>
                     </div>`;
@@ -358,7 +364,7 @@
                 
                 this.disabled = true; // prevent spam clicking
                 
-                fetch('api-toggle-autostart.php', {
+                fetch('api/api-toggle-autostart.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: `session_id=${sessionId}&is_auto_start=${isAuto}`
@@ -366,7 +372,7 @@
                 .then(response => response.json())
                 .then(data => {
                     if (!data.success) {
-                        alert("Failed to update auto-start setting.");
+                        PSM.alert("Failed to update auto-start setting.");
                         this.checked = !this.checked; // revert
                     }
                 })
@@ -392,7 +398,7 @@
 
             // 2. Poll the sync API every 2 seconds
             setInterval(() => {
-                fetch('api-exam-status-sync.php')
+                fetch('api/api-exam-status-sync.php')
                 .then(res => res.json())
                 .then(liveStatuses => {
                     let needsReload = false;
@@ -425,5 +431,6 @@
             }, 2000);
         });
     </script>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

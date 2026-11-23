@@ -74,17 +74,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Exam Session - Face Recognition Attendance</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/create-exam-session.css">
-    
+
     <!-- Select2 CSS for Searchable Dropdowns -->
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 
     <script src="js/sidebar.js"></script>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
 <body>
 
@@ -100,95 +101,92 @@
 
         <main class="content-area">
             
-            <div class="create-header">
-                <div class="create-header-left">
-                    <a href="<?= htmlspecialchars($return_page) ?>" class="back-btn">
+            <div class="psm-page-header">
+                <div class="psm-u-row">
+                    <a href="<?= htmlspecialchars($return_page) ?>" class="psm-btn psm-btn--icon psm-btn--ghost" title="Back" aria-label="Back">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                     </a>
-                    <span class="page-badge">Edit Exam Session</span>
+                    <h1 class="psm-page-header__title">Edit Exam Session</h1>
                 </div>
-                
-                <button type="submit" form="editExamForm" class="btn-create-submit">Save Changes</button>
+
+                <div class="psm-page-header__actions">
+                    <button type="submit" form="editExamForm" class="psm-btn psm-btn--primary">Save Changes</button>
+                </div>
             </div>
 
             <?php if ($error_msg): ?>
-                <div style="background-color: #fef2f2; color: #dc2626; padding: 1rem; border-radius: 0.5rem; margin-bottom: 1.5rem; border: 1px solid #fecaca; text-align: center; font-weight: 500;">
+                <div class="psm-alert psm-alert--danger" role="alert">
                     <?= htmlspecialchars($error_msg) ?>
                 </div>
             <?php endif; ?>
 
-            <div class="form-card">
+            <div class="psm-panel psm-panel--pad">
                 <form id="editExamForm" action="edit-exam.php?id=<?= $session_id ?>" method="post">
                     <input type="hidden" name="return_page" value="<?= htmlspecialchars($return_page) ?>">
-                    
-                    <div class="form-grid">
-                        
-                        <div class="form-column">
-                            <div class="form-group">
-                                <label>Course</label>
-                                <!-- We added the 'value' attribute here so it remembers the current course -->
-                                <input list="courseList" name="course_code" id="course_code" required 
-                                    value="<?= htmlspecialchars($exam['course_code']) ?>" 
-                                    placeholder="Type to search for a course..." 
-                                    style="width: 100%; padding: 0.625rem; border-radius: 0.5rem; border: 1px solid var(--border-light);">
-                                
-                                <datalist id="courseList">
-                                    <?php 
-                                    // Reset the pointer in case you run this loop multiple times
-                                    mysqli_data_seek($courses_result, 0); 
-                                    while($c = mysqli_fetch_assoc($courses_result)): 
-                                    ?>
-                                        <option value="<?= htmlspecialchars($c['course_code']) ?>"><?= htmlspecialchars($c['course_name']) ?></option>
-                                    <?php endwhile; ?>
-                                </datalist>
+
+                    <div class="psm-form-grid psm-form-grid--2">
+
+                        <div class="psm-field">
+                            <label class="psm-label" for="course_code">Course</label>
+                            <!-- The 'value' attribute remembers the current course -->
+                            <input class="psm-input" list="courseList" name="course_code" id="course_code" required
+                                value="<?= htmlspecialchars($exam['course_code']) ?>"
+                                placeholder="Type to search for a course...">
+
+                            <datalist id="courseList">
+                                <?php
+                                // Reset the pointer in case you run this loop multiple times
+                                mysqli_data_seek($courses_result, 0);
+                                while($c = mysqli_fetch_assoc($courses_result)):
+                                ?>
+                                    <option value="<?= htmlspecialchars($c['course_code']) ?>"><?= htmlspecialchars($c['course_name']) ?></option>
+                                <?php endwhile; ?>
+                            </datalist>
                         </div>
 
-                            <div class="form-group">
-                                <label>Date</label>
-                                <input type="date" name="exam_date" required value="<?= htmlspecialchars($exam['exam_date']) ?>">
-                            </div>
+                        <div class="psm-field">
+                            <label class="psm-label" for="exam_date">Date</label>
+                            <input class="psm-input" type="date" id="exam_date" name="exam_date" required value="<?= htmlspecialchars($exam['exam_date']) ?>">
+                        </div>
 
-                            <div class="form-group">
-                                <label>Session Status</label>
-                                <select name="status" required>
-                                    <option value="off" <?= strtolower($exam['status']) == 'off' ? 'selected' : '' ?>>Off</option>
-                                    <option value="ended" <?= strtolower($exam['status']) == 'ended' ? 'selected' : '' ?>>Ended</option>
-                                </select>
+                        <div class="psm-field">
+                            <label class="psm-label" for="status">Session Status</label>
+                            <select class="psm-select" id="status" name="status" required>
+                                <option value="off" <?= strtolower($exam['status']) == 'off' ? 'selected' : '' ?>>Off</option>
+                                <option value="ended" <?= strtolower($exam['status']) == 'ended' ? 'selected' : '' ?>>Ended</option>
+                            </select>
+                        </div>
+
+                        <div class="psm-field">
+                            <label class="psm-label" for="start_time">Time (Start - End)</label>
+                            <div class="psm-u-row psm-u-row-nowrap">
+                                <input class="psm-input psm-u-grow" type="time" id="start_time" name="start_time" required value="<?= date('H:i', strtotime($exam['start_time'])) ?>" aria-label="Start Time">
+                                <span class="psm-u-subtle" aria-hidden="true">–</span>
+                                <input class="psm-input psm-u-grow" type="time" id="end_time" name="end_time" required value="<?= date('H:i', strtotime($exam['end_time'])) ?>" aria-label="End Time">
                             </div>
                         </div>
 
-                        <div class="form-column">
-                            <div class="form-group">
-                                <label>Time (Start - End)</label>
-                                <div class="time-range-group">
-                                    <input type="time" name="start_time" required value="<?= date('H:i', strtotime($exam['start_time'])) ?>">
-                                    <span class="time-separator">-</span>
-                                    <input type="time" name="end_time" required value="<?= date('H:i', strtotime($exam['end_time'])) ?>">
-                                </div>
+                        <div class="psm-field">
+                            <label class="psm-label" for="auto_start_time">Auto-Start &amp; Auto-Stop Schedule (Optional)</label>
+                            <div class="psm-u-row psm-u-row-nowrap">
+                                <input class="psm-input psm-u-grow" type="time" id="auto_start_time" name="auto_start_time" value="<?= $exam['auto_start_time'] ? date('H:i', strtotime($exam['auto_start_time'])) : '' ?>" aria-label="Auto Start Time">
+                                <span class="psm-u-subtle" aria-hidden="true">–</span>
+                                <input class="psm-input psm-u-grow" type="time" id="auto_end_time" name="auto_end_time" value="<?= $exam['auto_end_time'] ? date('H:i', strtotime($exam['auto_end_time'])) : '' ?>" aria-label="Auto Stop Time">
                             </div>
+                            <small class="psm-help">Leave blank to default to the official exam time.</small>
+                        </div>
 
-                            <div class="form-group" style="margin-top: 1rem;">
-                                <label>Auto-Start & Auto-Stop Schedule (Optional)</label>
-                                <div class="time-range-group">
-                                    <input type="time" name="auto_start_time" value="<?= $exam['auto_start_time'] ? date('H:i', strtotime($exam['auto_start_time'])) : '' ?>">
-                                    <span class="time-separator">-</span>
-                                    <input type="time" name="auto_end_time" value="<?= $exam['auto_end_time'] ? date('H:i', strtotime($exam['auto_end_time'])) : '' ?>">
-                                </div>
-                                <small style="color: var(--text-muted); display: block; margin-top: 0.25rem;">Leave blank to default to the official exam time.</small>
-                            </div>
-
-                            <!-- Updated Exam Hall Dropdown -->
-                            <div class="form-group">
-                                <label>Exam Hall Location</label>
-                                <select name="exam_hall_id" required style="width: 100%; padding: 0.625rem; border-radius: 0.5rem; border: 1px solid var(--border-light);">
-                                    <option value="">Select an Exam Hall</option>
-                                    <?php while($hall = mysqli_fetch_assoc($halls_result)): ?>
-                                        <option value="<?= $hall['exam_hall_id'] ?>" <?= ($exam['exam_hall_id'] == $hall['exam_hall_id']) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($hall['location']) ?>
-                                        </option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
+                        <!-- Updated Exam Hall Dropdown -->
+                        <div class="psm-field">
+                            <label class="psm-label" for="exam_hall_id">Exam Hall Location</label>
+                            <select class="psm-select" id="exam_hall_id" name="exam_hall_id" required>
+                                <option value="">Select an Exam Hall</option>
+                                <?php while($hall = mysqli_fetch_assoc($halls_result)): ?>
+                                    <option value="<?= $hall['exam_hall_id'] ?>" <?= ($exam['exam_hall_id'] == $hall['exam_hall_id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($hall['location']) ?>
+                                    </option>
+                                <?php endwhile; ?>
+                            </select>
                         </div>
 
                     </div>
@@ -198,5 +196,6 @@
 
         </main>
     </div>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>

@@ -25,6 +25,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Preview: CAM-<?= $camera_id ?></title>
@@ -34,15 +35,16 @@
         .preview-container {
             max-width: 800px;
             margin: 2rem auto;
-            background: #fff;
+            background: var(--psm-surface);
             border-radius: 0.75rem;
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
             overflow: hidden;
-            border: 1px solid #e5e7eb;
+            border: 1px solid var(--psm-border);
         }
         .preview-header {
-            background: #1f2937;
-            color: #fff;
+            background: var(--psm-surface-2);
+            color: var(--psm-text);
+            border-bottom: 1px solid var(--psm-border);
             padding: 1rem 1.5rem;
             display: flex;
             justify-content: space-between;
@@ -62,22 +64,24 @@
             display: block;
         }
     </style>
+<link rel="stylesheet" href="css/psm/psm.css">
 </head>
-<body style="background-color: #f3f4f6;">
+<body style="background-color: var(--psm-bg);">
     <div class="preview-container">
         <div class="preview-header">
             <div>
-                <h2 style="margin: 0; font-size: 1.25rem;">Camera CAM-<?= $camera_id ?></h2>
-                <span style="font-size: 0.85rem; color: #9ca3af;"><?= htmlspecialchars($camera['location'] ?? 'Unassigned') ?></span>
+                <h2 style="margin: 0; font-size: 1.25rem; color: var(--psm-text);">Camera CAM-<?= $camera_id ?></h2>
+                <span style="font-size: 0.85rem; color: var(--psm-text-subtle);"><?= htmlspecialchars($camera['location'] ?? 'Unassigned') ?></span>
             </div>
-            <button onclick="window.close()" style="background: #ef4444; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 0.375rem; cursor: pointer; font-weight: 600;">Close Tab</button>
+            <button onclick="window.close()" class="psm-btn psm-btn--danger psm-btn--sm">Close Tab</button>
         </div>
         <div class="stream-box">
             <img src="<?= $stream_url ?>" alt="Live Camera Stream">
         </div>
-        <div style="padding: 1rem; color: #4b5563; font-size: 0.875rem; text-align: center; border-top: 1px solid #e5e7eb;">
+        <div style="padding: 1rem; color: var(--psm-text-muted); font-size: 0.875rem; text-align: center; border-top: 1px solid var(--psm-border);">
             Diagnostic Stream via Dedicated Preview Service (Port 5002)
         </div>
     </div>
+<script src="js/psm/ui.js"></script>
 </body>
 </html>
