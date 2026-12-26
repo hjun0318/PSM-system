@@ -9,10 +9,11 @@
     $session_id = intval($_GET['id']);
 
     // 1. Fetch Exam Details for the Header
-    $exam_query = "SELECT es.*, c.course_name, eh.location
+    $exam_query = "SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, c.course_name, eh.location
                     FROM exam_session es
+                   JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
                    JOIN course c ON es.course_code = c.course_code
-                   LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+                   LEFT JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
                    WHERE es.session_id = ?";
     $stmt = mysqli_prepare($conn, $exam_query);
     mysqli_stmt_bind_param($stmt, "i", $session_id);
@@ -54,7 +55,7 @@
     }
 
     // 3. Fetch Students Registered for this Exam (ADDED u.user_id)
-    $student_query = "SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id, s.faculty, s.programme
+    $student_query = "SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id, s.faculty_code, s.programme
                        FROM attendance_record ar
                       JOIN student s ON ar.matric_id = s.matric_id
                       JOIN users u ON s.user_id = u.user_id
@@ -72,7 +73,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Exam Students - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
 <link rel="stylesheet" href="css/psm/psm.css">
@@ -152,8 +152,8 @@
                         <?php if (count($active_cameras) > 0): ?>
                             <?php foreach ($active_cameras as $index => $cam): ?>
                                 <div class="psm-camera">
-                                    <!-- FIX: Pass the real camera_id to stream-proxy.php instead of the array index -->
-                                    <img class="psm-camera__feed" src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>" alt="Camera Feed <?= $index + 1 ?>" onerror="this.onerror=null; this.src='img/placeholder.jpg';">
+                                    <!-- FIX: Pass the real camera_id to stream-proxy.php using snapshot mode (no Cloudflare MJPEG lag) -->
+                                    <img class="psm-camera__feed" src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>&mode=snapshot" data-stream-src="stream-proxy.php?cam=<?= $cam['camera_id'] ?>&mode=snapshot" alt="Camera Feed <?= $index + 1 ?>" onerror="this.onerror=null; this.src='img/placeholder.jpg';">
                                     <div class="psm-camera__bar">
                                         <span class="psm-status psm-status--live psm-status--danger"><span class="psm-status__dot"></span>Camera <?= $index + 1 ?> (CAM-<?= htmlspecialchars($cam['camera_id']) ?>)</span>
                                     </div>
@@ -500,6 +500,49 @@
                     .catch(err => console.error('Sync Error:', err));
                 }, 3000);
             }
+
+            // Self-paced single-frame JPEG snapshot loop (zero Cloudflare MJPEG lag, zero persistent Apache worker lockup)
+            const studentStreamTimers = new Map();
+            let studentStreamsRunning = !document.hidden;
+
+            function pumpStudentSnapshot(img) {
+                if (!studentStreamsRunning || document.hidden) return;
+                const base = img.getAttribute('data-stream-src');
+                if (!base) return;
+                const loader = new Image();
+                const started = Date.now();
+                const scheduleNext = (delayMs) => {
+                    if (!studentStreamsRunning || document.hidden) return;
+                    const wait = Math.max(delayMs, 150 - (Date.now() - started));
+                    studentStreamTimers.set(img, setTimeout(() => pumpStudentSnapshot(img), wait));
+                };
+                loader.onload = () => {
+                    if (!studentStreamsRunning || document.hidden) return;
+                    img.src = loader.src;
+                    scheduleNext(0);
+                };
+                loader.onerror = () => scheduleNext(600);
+                loader.src = base + (base.includes('?') ? '&' : '?') + '_t=' + started;
+            }
+
+            function setStudentStreamsActive(active) {
+                if (active) {
+                    if (studentStreamsRunning) return;
+                    studentStreamsRunning = true;
+                    document.querySelectorAll('img.psm-camera__feed[data-stream-src]').forEach(pumpStudentSnapshot);
+                } else {
+                    studentStreamsRunning = false;
+                    studentStreamTimers.forEach(t => clearTimeout(t));
+                    studentStreamTimers.clear();
+                }
+            }
+
+            if (!document.hidden) {
+                document.querySelectorAll('img.psm-camera__feed[data-stream-src]').forEach(pumpStudentSnapshot);
+            }
+            document.addEventListener('visibilitychange', () => setStudentStreamsActive(!document.hidden));
+            window.addEventListener('pagehide', () => setStudentStreamsActive(false));
+            window.addEventListener('beforeunload', () => setStudentStreamsActive(false));
         });
     </script>
 <script src="js/psm/ui.js"></script>

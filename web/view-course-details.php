@@ -39,11 +39,12 @@
         exit();
     }
 
+    ensure_registered_course_section_column($conn);
     $course_query = mysqli_query($conn, "SELECT * FROM course WHERE course_code = '$course_code'");
     $course = mysqli_fetch_assoc($course_query);
     
-    $students = mysqli_query($conn, "SELECT rc.matric_id, u.name FROM registered_course rc JOIN student s ON rc.matric_id = s.matric_id JOIN users u ON s.user_id = u.user_id WHERE rc.course_code = '$course_code'");
-    $exams = mysqli_query($conn, "SELECT * FROM exam_session WHERE course_code = '$course_code' ORDER BY exam_date ASC");
+    $students = mysqli_query($conn, "SELECT rc.matric_id, u.name, cs.section_code FROM registered_course rc JOIN student s ON rc.matric_id = s.matric_id JOIN users u ON s.user_id = u.user_id LEFT JOIN course_section cs ON rc.section_id = cs.section_id WHERE rc.course_code = '$course_code' ORDER BY cs.section_code ASC, u.name ASC");
+    $exams = mysqli_query($conn, "SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time FROM exam_session es JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id WHERE es.course_code = '$course_code' ORDER BY hs.exam_date ASC");
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -52,7 +53,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Course Details - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/student-management.css"> <!-- Reusing table styles -->
     <script src="js/sidebar.js"></script>
@@ -119,7 +119,12 @@
                                         <?php while($s = mysqli_fetch_assoc($students)): ?>
                                         <tr>
                                             <td class="font-medium"><?= htmlspecialchars($s['name']) ?></td>
-                                            <td><span style="color: var(--text-muted);"><?= strtoupper(htmlspecialchars($s['matric_id'])) ?></span></td>
+                                            <td>
+                                                <span style="color: var(--text-muted);"><?= strtoupper(htmlspecialchars($s['matric_id'])) ?></span>
+                                                <?php if (!empty($s['section_code'])): ?>
+                                                    <span class="psm-badge psm-badge--brand" style="margin-left: 0.4rem; font-size: 0.72rem; padding: 1px 7px;">Sec <?= htmlspecialchars($s['section_code']) ?></span>
+                                                <?php endif; ?>
+                                            </td>
                                             <td class="text-right">
                                                 <form method="POST" onsubmit="return PSM.ask(event,{title:'Remove this student?',message:'Remove this student from the course?',confirmText:'Remove',tone:'danger',submit:this})" style="margin: 0; display: inline-block;">
                                                     <input type="hidden" name="matric_id" value="<?= $s['matric_id'] ?>">

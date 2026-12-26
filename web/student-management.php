@@ -11,11 +11,12 @@
         END
     ");
 
-    // Join both tables to get complete student information
-    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.has_face, s.faculty, s.programme
+    // Join tables to get complete student information including faculty
+    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.has_face, s.faculty_code, f.faculty_name, s.programme
               FROM users u 
               JOIN student s ON u.user_id = s.user_id
-              WHERE u.role = 'student'"; // Optional: assuming you track role as 'Student'
+              LEFT JOIN faculty f ON s.faculty_code = f.faculty_code
+              WHERE u.role = 'student'";
               
     $result = mysqli_query($conn, $query);
     $students = [];
@@ -33,7 +34,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Management - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/student-management.css">
@@ -88,7 +88,7 @@
                             <tr class="student-row">
                                 <td class="student-name font-medium"><?= htmlspecialchars($student['name']) ?></td>
                                 <td class="student-matric psm-u-mono"><?= strtoupper(htmlspecialchars($student['matric_id'])) ?></td>
-                                <td><?= htmlspecialchars($student['faculty']) ?></td>
+                                <td title="<?= htmlspecialchars($student['faculty_name'] ?? $student['faculty_code']) ?>"><?= htmlspecialchars($student['faculty_code']) ?></td>
                                 <td><?= htmlspecialchars($student['programme']) ?></td>
                                 <td>
                                     <?php if($student['has_face']): ?>

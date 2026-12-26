@@ -34,13 +34,23 @@
             if (mysqli_stmt_num_rows($check_stmt) == 0) {
                 $error_msg = "Invalid course selected. Please choose an existing course from the list.";
             } else {
-                // 3. Insert into the exam_session table using exam_hall_id
+                // 3. Create parent hall_sitting, then insert into exam_session
                 $auto_start = !empty($_POST['auto_start_time']) ? $_POST['auto_start_time'] : null;
                 $auto_end = !empty($_POST['auto_end_time']) ? $_POST['auto_end_time'] : null;
+                $is_auto_start = $auto_start ? 1 : 0;
+                $is_auto_end = $auto_end ? 1 : 0;
 
-                $query_session = "INSERT INTO exam_session (course_code, exam_date, start_time, end_time, auto_start_time, auto_end_time, exam_hall_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-                $stmt_session = mysqli_prepare($conn, $query_session);
-                mysqli_stmt_bind_param($stmt_session, "ssssssis", $course_code, $exam_date, $start_time, $end_time, $auto_start, $auto_end, $exam_hall_id, $status);
+                $stmt_sit = mysqli_prepare($conn, "INSERT INTO hall_sitting (exam_hall_id, exam_date, start_time, end_time, is_auto_start, auto_start_time) VALUES (?, ?, ?, ?, ?, ?)");
+                mysqli_stmt_bind_param($stmt_sit, "isssis", $exam_hall_id, $exam_date, $start_time, $end_time, $is_auto_start, $auto_start);
+                if (mysqli_stmt_execute($stmt_sit)) {
+                    $new_sitting_id = mysqli_insert_id($conn);
+                    mysqli_stmt_close($stmt_sit);
+                    $query_session = "INSERT INTO exam_session (sitting_id, course_code, end_time, is_auto_end, auto_end_time, status) VALUES (?, ?, ?, ?, ?, ?)";
+                    $stmt_session = mysqli_prepare($conn, $query_session);
+                    mysqli_stmt_bind_param($stmt_session, "ississ", $new_sitting_id, $course_code, $end_time, $is_auto_end, $auto_end, $status);
+                } else {
+                    $stmt_session = false;
+                }
                 
                 if (mysqli_stmt_execute($stmt_session)) {
                     header("Location: exam-scheduling.php?status=created");
@@ -61,7 +71,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Exam Session - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
 <link rel="stylesheet" href="css/psm/psm.css">

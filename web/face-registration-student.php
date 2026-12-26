@@ -21,9 +21,10 @@
         unset($_SESSION['error_msg']);
     }
 
-    $query = "SELECT u.name, u.email, s.faculty, s.programme, s.has_face
+    $query = "SELECT u.name, u.email, s.faculty_code, f.faculty_name, s.programme, s.has_face
                FROM users u
                JOIN student s ON u.user_id = s.user_id
+               LEFT JOIN faculty f ON s.faculty_code = f.faculty_code
                WHERE s.matric_id = ?";
     $stmt = mysqli_prepare($conn, $query);
     mysqli_stmt_bind_param($stmt, "s", $matric_id);
@@ -36,6 +37,8 @@
     $existing_photos = [];
     $has_reference_img = false;
     $ref_filename = null;
+    $ref_mtime = time();
+    $uid_token = base64_encode((string)$user_id);
     if ($student && $student['has_face'] == 1) {
         $face_base = is_dir('/app/shared/user_face') ? '/app/shared/user_face' : (__DIR__ . '/../shared/user_face');
         $ref_dir = $face_base . '/' . $user_id . '/reference';
@@ -44,6 +47,7 @@
                 if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
                     $has_reference_img = true;
                     $ref_filename = 'reference/' . $f;
+                    $ref_mtime = @filemtime($ref_dir . '/' . $f) ?: time();
                     break;
                 }
             }
@@ -52,7 +56,10 @@
         if (is_dir($trained_dir)) {
             foreach (scandir($trained_dir) as $f) {
                 if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
-                    $existing_photos[] = 'trained/' . $f;
+                    $existing_photos[] = [
+                        'path' => 'trained/' . $f,
+                        'mtime' => @filemtime($trained_dir . '/' . $f) ?: time()
+                    ];
                 }
             }
         }
@@ -65,7 +72,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Face Registration - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/face-registration.css">
     <script defer src="js/face-api.min.js"></script>
@@ -84,6 +90,81 @@
         }
         .instruction-box.success { background: var(--psm-success-soft); color: var(--psm-success-text); border-color: var(--psm-success-border); }
         .instruction-box.warning { background: var(--psm-warning-soft); color: var(--psm-warning-text); border-color: var(--psm-warning-border); }
+
+        /* Visual Guided Capture HUD & Pose Card */
+        .guided-pose-card {
+            display: none;
+            background: var(--psm-surface-2);
+            border: 1px solid var(--psm-border);
+            border-radius: 0.75rem;
+            padding: 0.9rem 1rem;
+            margin-bottom: 0.85rem;
+            gap: 0.85rem;
+            align-items: center;
+        }
+        .guided-pose-card.active { display: flex; }
+        .guided-pose-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 0.75rem;
+            background: var(--psm-primary-soft);
+            color: var(--psm-primary);
+            border: 1px solid var(--psm-primary-ring);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            flex-shrink: 0;
+            animation: posePulse 1.4s ease-in-out infinite;
+        }
+        @keyframes posePulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.07); }
+        }
+        .guided-pose-meta { flex: 1; min-width: 0; }
+        .guided-pose-step { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--psm-primary); }
+        .guided-pose-title { font-size: 1rem; font-weight: 700; color: var(--psm-text); margin: 0.1rem 0; }
+        .guided-pose-desc { font-size: 0.82rem; color: var(--psm-text-muted); margin: 0; }
+        .guided-progress-track { width: 100%; height: 6px; border-radius: 9999px; background: var(--psm-surface-3); overflow: hidden; margin-top: 0.45rem; }
+        .guided-progress-fill { height: 100%; width: 0%; background: var(--psm-primary); transition: width 0.25s ease; }
+
+        .camera-pose-overlay {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+            background: rgba(15, 23, 42, 0.82);
+            color: #ffffff;
+            padding: 0.45rem 1rem;
+            border-radius: 9999px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            display: none;
+            align-items: center;
+            gap: 0.45rem;
+            white-space: nowrap;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+        .camera-pose-overlay.active { display: inline-flex; }
+        .camera-pose-overlay.matched { background: rgba(5, 150, 105, 0.92); border-color: #6ee7b7; }
+        .face-oval-guide {
+            position: absolute;
+            width: 52%;
+            max-width: 230px;
+            aspect-ratio: 3 / 4;
+            border: 2.5px dashed rgba(255, 255, 255, 0.65);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+            box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.18);
+            transition: border-color 0.2s ease;
+        }
+        .face-oval-guide.active { display: block; }
+        .face-oval-guide.matched { border-color: #10b981; border-style: solid; }
         
         .video-wrapper { 
             position: relative; 
@@ -186,7 +267,7 @@
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--psm-border); padding-bottom: 1.25rem;">
                         <div style="display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
                             <div style="width: 100px; height: 100px; border-radius: 0.75rem; overflow: hidden; border: 2px solid var(--psm-success); box-shadow: var(--psm-shadow-sm); flex-shrink: 0; background: var(--psm-surface-2);">
-                                <img src="serve-image.php?type=reference" alt="Registered Reference Face" style="width: 100%; height: 100%; object-fit: cover;">
+                                <img src="serve-image.php?t=<?= urlencode($uid_token) ?>&type=reference&v=<?= $ref_mtime ?>" alt="Registered Reference Face" style="width: 100%; height: 100%; object-fit: cover;">
                             </div>
                             <div>
                                 <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
@@ -197,7 +278,7 @@
                                     </span>
                                 </div>
                                 <p style="margin: 0 0 0.35rem 0; color: var(--psm-text-muted); font-size: 0.9rem;">
-                                    <strong>Matric ID:</strong> <?= htmlspecialchars($matric_id) ?> &nbsp;&bull;&nbsp; <strong>Faculty:</strong> <?= htmlspecialchars($student['faculty'] ?? 'N/A') ?>
+                                    <strong>Matric ID:</strong> <?= htmlspecialchars($matric_id) ?> &nbsp;&bull;&nbsp; <strong>Faculty:</strong> <?= htmlspecialchars($student['faculty_code'] ?? 'N/A') ?>
                                 </p>
                                 <p style="margin: 0; color: var(--psm-text-subtle); font-size: 0.82rem;">
                                     Biometric anchor active and recognized for automated exam hall attendance. Submitting new photos below will overwrite these records.
@@ -214,8 +295,8 @@
                             </h4>
                             <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
                                 <?php foreach ($existing_photos as $photo): ?>
-                                    <div style="border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; overflow: hidden; width: 72px; height: 72px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); background: var(--psm-surface-2);" title="<?= htmlspecialchars(basename($photo)) ?>">
-                                        <img src="serve-image.php?file=<?= urlencode($photo) ?>" alt="Trained Angle" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <div style="border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; overflow: hidden; width: 72px; height: 72px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); background: var(--psm-surface-2);" title="<?= htmlspecialchars(basename($photo['path'])) ?>">
+                                        <img src="serve-image.php?t=<?= urlencode($uid_token) ?>&file=<?= urlencode($photo['path']) ?>&v=<?= $photo['mtime'] ?>" alt="Trained Angle" style="width: 100%; height: 100%; object-fit: cover;">
                                     </div>
                                 <?php endforeach; ?>
                             </div>
@@ -242,9 +323,26 @@
                     <div class="media-column">
                         <div class="card camera-card">
                             
+                            <div id="guidedPoseCard" class="guided-pose-card">
+                                <div id="guidedPoseIcon" class="guided-pose-icon">🙂</div>
+                                <div class="guided-pose-meta">
+                                    <div id="guidedPoseStep" class="guided-pose-step">Step 1 of 11</div>
+                                    <div id="guidedPoseTitle" class="guided-pose-title">Straight Front</div>
+                                    <p id="guidedPoseDesc" class="guided-pose-desc">Center your face inside the oval and look straight at the camera.</p>
+                                    <div class="guided-progress-track">
+                                        <div id="guidedProgressFill" class="guided-progress-fill"></div>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div id="captureInstruction" class="instruction-box hidden">Loading AI Models...</div>
                             
                             <div class="video-container video-wrapper">
+                                <div id="cameraPoseOverlay" class="camera-pose-overlay">
+                                    <span id="overlayPoseIcon">🙂</span>
+                                    <span id="overlayPoseText">Look Straight</span>
+                                </div>
+                                <div id="faceOvalGuide" class="face-oval-guide"></div>
                                 <video id="webcamVideo" autoplay playsinline class="hidden"></video>
                                 <canvas id="overlayCanvas" class="hidden"></canvas>
                                 
@@ -286,7 +384,7 @@
         </main>
     </div>
     <script src="js/sidebar.js"></script>
-    <script src="js/face-registration-guided.js"></script>
+    <script src="js/face-registration-guided.js?v=<?= @filemtime(__DIR__ . '/js/face-registration-guided.js') ?: time() ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Pull the biometric status directly from PHP

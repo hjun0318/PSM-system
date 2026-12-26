@@ -54,7 +54,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/login.css">
 <link rel="stylesheet" href="css/psm/psm.css">
 </head>
@@ -118,7 +117,7 @@
         $quickStudentPwd = "1234";
         ?>
     
-        <div class="login-card quick-login-card">
+        <!-- <div class="login-card quick-login-card">
             <div class="quick-login-title">Quick Demo Access</div>
             <div class="quick-login-grid">
                 <div class="form-group">
@@ -151,7 +150,7 @@
                     </form>
                 </div>
             </div>
-        </div>
+        </div> -->
     </div>
 
     <script>

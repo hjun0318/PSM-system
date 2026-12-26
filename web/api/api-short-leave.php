@@ -41,6 +41,7 @@ $sem_row = $sem_q ? mysqli_fetch_assoc($sem_q) : null;
 $active_sem_id = $sem_row ? intval($sem_row['semester_id']) : 0;
 
 // Safe column check for registered_course.section_id
+ensure_registered_course_section_column($conn);
 $col_chk = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
 $has_section_col = ($col_chk && mysqli_num_rows($col_chk) > 0);
 
@@ -59,10 +60,10 @@ if ($action === 'fetch') {
                 sl.duration,
                 u.user_id,
                 u.name as student_name,
-                COALESCE(cs.section_code, (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id))) as section_code,
+                COALESCE(cs.section_code, (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id))) as section_code,
                 TIMESTAMPDIFF(SECOND, sl.leave_time, IFNULL(sl.return_time, NOW())) as elapsed_seconds,
                 TIMESTAMPDIFF(MINUTE, sl.leave_time, IFNULL(sl.return_time, NOW())) as elapsed_minutes
-            FROM short_leave sl
+            FROM temporary_leave sl
             JOIN student s ON sl.matric_id = s.matric_id
             JOIN users u ON s.user_id = u.user_id
             JOIN exam_session es ON sl.session_id = es.session_id
@@ -82,10 +83,10 @@ if ($action === 'fetch') {
                 sl.duration,
                 u.user_id,
                 u.name as student_name,
-                (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id)) as section_code,
+                (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id)) as section_code,
                 TIMESTAMPDIFF(SECOND, sl.leave_time, IFNULL(sl.return_time, NOW())) as elapsed_seconds,
                 TIMESTAMPDIFF(MINUTE, sl.leave_time, IFNULL(sl.return_time, NOW())) as elapsed_minutes
-            FROM short_leave sl
+            FROM temporary_leave sl
             JOIN student s ON sl.matric_id = s.matric_id
             JOIN users u ON s.user_id = u.user_id
             JOIN exam_session es ON sl.session_id = es.session_id
@@ -123,17 +124,13 @@ if ($action === 'fetch') {
         }
         $leave_image_url = $leave_img_file ? "serve-exam-image.php?sid={$session_id}&file={$leave_img_file}&t=" . $leave_img_mtime : null;
 
-        // Return capture image check: specific return photo or live hall capture
+        // Return capture image check: ONLY use the actual return camera photo (never fall back to attendance check-in photo for manual returns)
         $return_img_file = null;
         $return_img_mtime = 0;
         $specific_return = "/app/shared/exam_session/{$session_id}/return_{$row['leave_id']}_{$row['matric_id']}.jpg";
-        $fallback_capture = "/app/shared/exam_session/{$session_id}/{$row['user_id']}.jpg";
         if (file_exists($specific_return)) {
             $return_img_file = "return_{$row['leave_id']}_{$row['matric_id']}.jpg";
             $return_img_mtime = @filemtime($specific_return) ?: time();
-        } elseif (!is_null($row['return_time']) && file_exists($fallback_capture)) {
-            $return_img_file = "{$row['user_id']}.jpg";
-            $return_img_mtime = @filemtime($fallback_capture) ?: time();
         }
         $return_image_url = $return_img_file ? "serve-exam-image.php?sid={$session_id}&file={$return_img_file}&t=" . $return_img_mtime : null;
         $ref_image_url = "serve-image.php?t=" . base64_encode($row['user_id']) . "&type=reference";
@@ -176,7 +173,7 @@ if ($action === 'get_students') {
     if ($has_section_col) {
         $q = "
             SELECT ar.matric_id, u.name, u.user_id,
-                   COALESCE(cs.section_code, (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id))) as section_code,
+                   COALESCE(cs.section_code, (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id))) as section_code,
                    esat.seat_number, ar.status as attendance_status
             FROM attendance_record ar
             JOIN student s ON ar.matric_id = s.matric_id
@@ -191,7 +188,7 @@ if ($action === 'get_students') {
     } else {
         $q = "
             SELECT ar.matric_id, u.name, u.user_id,
-                   (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id)) as section_code,
+                   (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = es.course_code AND ($active_sem_id = 0 OR cs2.semester_id = $active_sem_id)) as section_code,
                    esat.seat_number, ar.status as attendance_status
             FROM attendance_record ar
             JOIN student s ON ar.matric_id = s.matric_id
@@ -209,7 +206,7 @@ if ($action === 'get_students') {
     $students = [];
     while ($row = mysqli_fetch_assoc($r)) {
         $m_esc = mysqli_real_escape_string($conn, $row['matric_id']);
-        $chk = mysqli_query($conn, "SELECT leave_id FROM short_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL LIMIT 1");
+        $chk = mysqli_query($conn, "SELECT leave_id FROM temporary_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL LIMIT 1");
         $is_on_leave = ($chk && mysqli_num_rows($chk) > 0);
         $students[] = [
             'matric_id' => $row['matric_id'],
@@ -259,17 +256,17 @@ if ($action === 'record_leave') {
         exit();
     }
 
-    // Check if student already has an active unclosed short leave
+    // Check if student already has an active unclosed temporary leave
     $m_esc = mysqli_real_escape_string($conn, $matric_id);
-    $active_chk = mysqli_query($conn, "SELECT leave_id FROM short_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL LIMIT 1");
+    $active_chk = mysqli_query($conn, "SELECT leave_id FROM temporary_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL LIMIT 1");
     if ($active_chk && mysqli_num_rows($active_chk) > 0) {
-        echo json_encode(["status" => "error", "message" => "Student already has an active ongoing short leave"]);
+        echo json_encode(["status" => "error", "message" => "Student already has an active ongoing temporary leave"]);
         exit();
     }
 
     // Insert new leave record
     $now = date('Y-m-d H:i:s');
-    $ins_stmt = mysqli_prepare($conn, "INSERT INTO short_leave (session_id, matric_id, leave_time) VALUES (?, ?, ?)");
+    $ins_stmt = mysqli_prepare($conn, "INSERT INTO temporary_leave (session_id, matric_id, leave_time) VALUES (?, ?, ?)");
     mysqli_stmt_bind_param($ins_stmt, "iss", $session_id, $matric_id, $now);
     
     if (mysqli_stmt_execute($ins_stmt)) {
@@ -308,7 +305,7 @@ if ($action === 'mark_return') {
                      (isset($_POST['matric_id']) ? trim($_POST['matric_id']) : '');
         if (!empty($matric_id)) {
             $m_esc = mysqli_real_escape_string($conn, $matric_id);
-            $find_q = mysqli_query($conn, "SELECT leave_id FROM short_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL ORDER BY leave_time DESC LIMIT 1");
+            $find_q = mysqli_query($conn, "SELECT leave_id FROM temporary_leave WHERE session_id = '$session_id' AND matric_id = '$m_esc' AND return_time IS NULL ORDER BY leave_time DESC LIMIT 1");
             if ($find_q && $f_row = mysqli_fetch_assoc($find_q)) {
                 $leave_id = intval($f_row['leave_id']);
             }
@@ -316,13 +313,13 @@ if ($action === 'mark_return') {
     }
 
     if ($leave_id <= 0) {
-        echo json_encode(["status" => "error", "message" => "No active short leave record found"]);
+        echo json_encode(["status" => "error", "message" => "No active temporary leave record found"]);
         exit();
     }
 
     $now = date('Y-m-d H:i:s');
     $upd_stmt = mysqli_prepare($conn, "
-        UPDATE short_leave 
+        UPDATE temporary_leave 
         SET return_time = ?, 
             duration = GREATEST(0, TIMESTAMPDIFF(MINUTE, leave_time, ?))
         WHERE leave_id = ? AND session_id = ?
@@ -333,7 +330,7 @@ if ($action === 'mark_return') {
         mysqli_stmt_close($upd_stmt);
 
         // Fetch student name for recognition event
-        $n_q = mysqli_query($conn, "SELECT u.name, sl.matric_id, sl.duration FROM short_leave sl JOIN student s ON sl.matric_id = s.matric_id JOIN users u ON s.user_id = u.user_id WHERE sl.leave_id = '$leave_id'");
+        $n_q = mysqli_query($conn, "SELECT u.name, sl.matric_id, sl.duration FROM temporary_leave sl JOIN student s ON sl.matric_id = s.matric_id JOIN users u ON s.user_id = u.user_id WHERE sl.leave_id = '$leave_id'");
         if ($n_q && $n_row = mysqli_fetch_assoc($n_q)) {
             $evt_name = $n_row['name'] . " (Returned from Short Leave - {$n_row['duration']}m)";
             $log_stmt = mysqli_prepare($conn, "INSERT INTO recognition_event (session_id, event_type, matric_id, name) VALUES (?, 'leave_return', ?, ?)");
@@ -361,7 +358,7 @@ if ($action === 'delete_leave') {
         exit();
     }
 
-    $del_stmt = mysqli_prepare($conn, "DELETE FROM short_leave WHERE leave_id = ? AND session_id = ?");
+    $del_stmt = mysqli_prepare($conn, "DELETE FROM temporary_leave WHERE leave_id = ? AND session_id = ?");
     mysqli_stmt_bind_param($del_stmt, "ii", $leave_id, $session_id);
     if (mysqli_stmt_execute($del_stmt)) {
         mysqli_stmt_close($del_stmt);

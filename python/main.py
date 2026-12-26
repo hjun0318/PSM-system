@@ -2,6 +2,7 @@ from fastapi import FastAPI, BackgroundTasks
 from pydantic import BaseModel
 import os
 import sys
+import re
 import cv2
 import shutil
 import numpy as np
@@ -52,6 +53,34 @@ def stop_exam(req: ExamSessionRequest):
         
     return {"status": "stopped", "session_id": req.session_id}
 
+@app.post("/pause-exam")
+def pause_exam(req: ExamSessionRequest):
+    try:
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+        cursor.execute("UPDATE exam_session SET status = 'Paused' WHERE session_id = ?", (req.session_id,))
+        conn.commit()
+        conn.close()
+        print(f"[DEBUG] Exam {req.session_id} set to Paused in DB.", flush=True)
+    except Exception as e:
+        print(f"[ERROR] Pause DB update failed: {e}", flush=True)
+        
+    return {"status": "paused", "session_id": req.session_id}
+
+@app.post("/resume-exam")
+def resume_exam(req: ExamSessionRequest):
+    try:
+        conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
+        cursor = conn.cursor()
+        cursor.execute("UPDATE exam_session SET status = 'Active' WHERE session_id = ?", (req.session_id,))
+        conn.commit()
+        conn.close()
+        print(f"[DEBUG] Exam {req.session_id} resumed to Active in DB.", flush=True)
+    except Exception as e:
+        print(f"[ERROR] Resume DB update failed: {e}", flush=True)
+        
+    return {"status": "resumed", "session_id": req.session_id}
+
 # --- Face Registration Logic ---
 def reduce_brightness(image):
     gamma = 0.6  
@@ -75,7 +104,7 @@ def get_face_embedding(image_path):
     return faces[0].normed_embedding.tolist()
 
 def send_notification(user_id, message, notif_type="System Alert"):
-    url = "http://web/api-trigger-notification.php"
+    url = "http://web/api/api-trigger-notification.php"
     payload = {"user_id": user_id, "message": message, "type": notif_type}
     try:
         requests.post(url, json=payload, timeout=2)
@@ -130,23 +159,25 @@ def process_face_registration(user_id, temp_folder_path, processed_destination_r
                 shutil.rmtree(temp_folder_path)
             return
 
-        # 2. Extract Vectors for the 10 training images
+        # 2. Extract Vectors for the 10 or 11 training images
         new_embeddings = []
         filenames = []
         if os.path.exists(temp_folder_path):
-            for filename in os.listdir(temp_folder_path):
-                if filename.lower().endswith(valid_extensions):
-                    image_path = os.path.join(temp_folder_path, filename)
-                    embedding = get_face_embedding(image_path)
-                    if embedding is not None:
-                        new_embeddings.append(np.array(embedding, dtype=np.float32))
-                        filenames.append(filename)
+            raw_files = [f for f in os.listdir(temp_folder_path) if f.lower().endswith(valid_extensions)]
+            # Natural sort (ensures webcam_..._02.jpg, webcam_..._10.jpg or 01.jpg, 11.jpg are evaluated in order)
+            raw_files.sort(key=lambda s: [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', s)])
+            for filename in raw_files:
+                image_path = os.path.join(temp_folder_path, filename)
+                embedding = get_face_embedding(image_path)
+                if embedding is not None:
+                    new_embeddings.append(np.array(embedding, dtype=np.float32))
+                    filenames.append(filename)
 
         print(f"[DEBUG] Successfully extracted faces from {len(new_embeddings)} images.", flush=True)
 
-        if len(new_embeddings) != 10:
-            print("[DEBUG] FAILED: Did not find exactly 10 faces.", flush=True)
-            send_notification(user_id, f"Registration failed: Found {len(new_embeddings)}/10 valid faces. Please ensure your face is clearly visible in all photos.", "Error")
+        if len(new_embeddings) < 10 or len(new_embeddings) > 11:
+            print(f"[DEBUG] FAILED: Found {len(new_embeddings)} faces (expected 10 or 11).", flush=True)
+            send_notification(user_id, f"Registration failed: Found {len(new_embeddings)} valid faces (expected 10-11). Please ensure your face is clearly visible in all photos.", "Error")
             if os.path.exists(temp_folder_path):
                 shutil.rmtree(temp_folder_path)
             return
@@ -156,14 +187,17 @@ def process_face_registration(user_id, temp_folder_path, processed_destination_r
             dist = compute_distance(anchor_embedding, new_embeddings[i])
             print(f"[DEBUG] Compare Anchor ({anchor_filename}) vs {filenames[i]} -> Distance: {dist:.4f}", flush=True)
 
-            if dist > 0.60:
-                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is > 0.60. (Does not match reference ID)", flush=True)
+            # Masked faces and heavy angle/glasses variations have slightly higher cosine distance; allow up to 0.70 while blocking different individuals (>0.75)
+            is_mask_or_variation = ("mask" in filenames[i].lower() or "_10" in filenames[i] or filenames[i].endswith("11.jpg") or filenames[i].startswith("11") or i >= 9)
+            max_dist = 0.70 if is_mask_or_variation else 0.68
+            if dist > max_dist:
+                print(f"[DEBUG] REJECTED: Distance {dist:.4f} is > {max_dist}. (Does not match reference ID)", flush=True)
                 send_notification(user_id, "Registration failed: The trained photos do not match your reference ID image.", "Security Alert")
                 shutil.rmtree(temp_folder_path)
                 return
             if dist < 0.001:
                 print(f"[DEBUG] REJECTED: Distance {dist:.4f} is too small. (Identical duplicate photo)", flush=True)
-                send_notification(user_id, "Registration failed: Duplicate identical photos detected. You must provide 10 distinct angles.", "Error")
+                send_notification(user_id, "Registration failed: Duplicate identical photos detected. You must provide distinct angles.", "Error")
                 shutil.rmtree(temp_folder_path)
                 return
 
@@ -192,7 +226,7 @@ def process_face_registration(user_id, temp_folder_path, processed_destination_r
         if os.path.exists(temp_folder_path):
             shutil.rmtree(temp_folder_path)
 
-        send_notification(user_id, "Biometric update successful! Your 10-angle face registration is fully verified against your ID.", "Success")
+        send_notification(user_id, "Biometric update successful! Your facial biometrics (including face with mask) are fully verified against your ID.", "Success")
         print("[DEBUG] === Registration Complete ===", flush=True)
 
     except Exception as e:
@@ -216,6 +250,25 @@ def register_face(data: FaceRegistration, background_tasks: BackgroundTasks):
 class ReferenceRegistration(BaseModel):
     user_id: int
     image_path: str
+
+class FaceVerifyRequest(BaseModel):
+    image_path: str
+
+@app.post("/verify-face")
+def verify_face(data: FaceVerifyRequest):
+    if not data.image_path or not os.path.exists(data.image_path):
+        return {"ok": False, "face_count": 0, "error": "Image file not found on server."}
+    img = cv2.imread(data.image_path)
+    if img is None or img.size == 0:
+        return {"ok": False, "face_count": 0, "error": "Unsupported or corrupted image file. Please upload a valid JPG, PNG, or WEBP image."}
+    faces = face_app.get(reduce_brightness(img))
+    if len(faces) == 0:
+        faces = face_app.get(img)
+    if len(faces) == 0:
+        return {"ok": False, "face_count": 0, "error": "No face detected in the uploaded reference image. Please upload a clear front-facing photo."}
+    if len(faces) > 1:
+        return {"ok": False, "face_count": len(faces), "error": f"Multiple faces ({len(faces)}) detected in the reference image. Please upload a photo containing only 1 student face."}
+    return {"ok": True, "face_count": 1}
 
 def process_reference_registration(user_id, image_path):
     conn, cursor = None, None

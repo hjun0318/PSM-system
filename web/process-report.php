@@ -29,7 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['session_id'])) {
 }
 
 $generated_time = date('l F d, Y, g:i:s A');
-$sem = psm_report_active_semester($conn);
+if (function_exists('ensure_registered_course_section_column')) {
+    ensure_registered_course_section_column($conn);
+}
+$selected_sem_id = intval($_POST['selected_semester_id'] ?? $_POST['filter_semester_id'] ?? $_GET['sem_id'] ?? 0);
+$sem = ($selected_sem_id > 0)
+    ? psm_report_resolve_semester($conn, $selected_sem_id)
+    : ['semester_id' => 0, 'academic_year' => 'ALL SESSIONS', 'semester_no' => 'ALL'];
 $academic_year = $sem['academic_year'];
 $semester_no = $sem['semester_no'];
 $logo_base64 = psm_report_logo_base64();
@@ -62,7 +68,7 @@ if ($report_type === 'session') {
 
     $rendered_count = 0;
     foreach ($ids as $sid) {
-        $session_html = psm_render_session_report_body($conn, $sid, $logo_base64, $academic_year, $semester_no);
+        $session_html = psm_render_session_report_body($conn, $sid, $logo_base64, $academic_year, $semester_no, $selected_sem_id);
         if ($session_html === null) continue;
         if ($rendered_count > 0) echo '<div class="page-break"></div>';
         echo $session_html;
@@ -87,13 +93,47 @@ elseif ($report_type === 'course') {
         $course = mysqli_fetch_assoc($c_query);
         if (!$course) continue;
 
+        $course_sem = psm_report_resolve_semester($conn, $selected_sem_id, $c_code);
+        $course_sem_cond = ($selected_sem_id > 0)
+            ? " AND EXISTS (
+                    SELECT 1
+                    FROM attendance_record ar_sem
+                    JOIN registered_course rc_sem ON rc_sem.matric_id = ar_sem.matric_id AND rc_sem.course_code = es.course_code
+                    JOIN course_section cs_sem ON rc_sem.section_id = cs_sem.section_id
+                    WHERE ar_sem.session_id = es.session_id AND cs_sem.semester_id = {$selected_sem_id}
+                )"
+            : "";
+
         $sess_query = mysqli_query($conn, "
-            SELECT es.session_id, es.exam_date, es.start_time, es.end_time, eh.location
+            SELECT es.session_id, hs.exam_date, hs.start_time, es.end_time, eh.location
             FROM exam_session es
-            LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
-            WHERE es.course_code = '$c_code' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
-            ORDER BY es.exam_date DESC
+            JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
+            LEFT JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
+            WHERE es.course_code = '$c_code' AND (LOWER(es.status) IN ('ended', 'completed') OR hs.exam_date < CURDATE()){$course_sem_cond}
+            ORDER BY hs.exam_date DESC
         ");
+        $course_sessions = [];
+        $course_total_enrolled = 0;
+        $course_total_present = 0;
+        while ($sess = mysqli_fetch_assoc($sess_query)) {
+            $sid = intval($sess['session_id']);
+            $tot_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid"));
+            $pres_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid AND LOWER(status) IN ('attend', 'present')"));
+            $tot_c = intval($tot_res['c'] ?? 0);
+            $pres_c = intval($pres_res['c'] ?? 0);
+            $rate = $tot_c > 0 ? round(($pres_c / $tot_c) * 100) : 0;
+            $course_total_enrolled += $tot_c;
+            $course_total_present += $pres_c;
+            $course_sessions[] = [
+                'session_id' => $sid,
+                'exam_date' => $sess['exam_date'],
+                'location' => $sess['location'],
+                'enrolled' => $tot_c,
+                'present' => $pres_c,
+                'rate' => $rate
+            ];
+        }
+        $course_avg_rate = $course_total_enrolled > 0 ? round(($course_total_present / $course_total_enrolled) * 100) : 0;
         ?>
         <table class="header-table">
             <tr>
@@ -106,8 +146,8 @@ elseif ($report_type === 'course') {
                 </td>
                 <td class="header-title">
                     <h2>OFFICIAL COURSE ATTENDANCE SUMMARY</h2>
-                    SEMESTER : <?= htmlspecialchars($semester_no) ?><br>
-                    SESSION : <?= htmlspecialchars($academic_year) ?>
+                    SEMESTER : <?= htmlspecialchars($course_sem['semester_no']) ?><br>
+                    SESSION : <?= htmlspecialchars($course_sem['academic_year']) ?>
                 </td>
             </tr>
         </table>
@@ -116,6 +156,97 @@ elseif ($report_type === 'course') {
             <tr><td class="meta-col-label">Course Code</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars($course['course_code']) ?></strong></td></tr>
             <tr><td class="meta-col-label">Course Name</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars(strtoupper($course['course_name'])) ?></strong></td></tr>
         </table>
+
+        <?php if (count($course_sessions) > 0): ?>
+        <div class="insight-box">
+            <div class="insight-title">Course Attendance Insights</div>
+            <table class="kpi-table">
+                <tr>
+                    <td class="kpi-card">
+                        <div class="kpi-val"><?= count($course_sessions) ?></div>
+                        <div class="kpi-lbl">Completed Sessions</div>
+                    </td>
+                    <td class="kpi-card">
+                        <div class="kpi-val"><?= $course_total_enrolled ?></div>
+                        <div class="kpi-lbl">Total Attendance Slots</div>
+                    </td>
+                    <td class="kpi-card">
+                        <div class="kpi-val" style="color: #047857;"><?= $course_total_present ?></div>
+                        <div class="kpi-lbl">Total Verified Present</div>
+                    </td>
+                    <td class="kpi-card">
+                        <div class="kpi-val" style="color: <?= $course_avg_rate >= 80 ? '#047857' : ($course_avg_rate >= 50 ? '#b45309' : '#b91c1c') ?>;"><?= $course_avg_rate ?>%</div>
+                        <div class="kpi-lbl">Overall Course Rate</div>
+                    </td>
+                </tr>
+            </table>
+            <div style="font-size: 8.5px; color: #334155; font-weight: bold; margin-bottom: 3px;">Attendance Rate by Exam Session</div>
+            <table class="chart-table">
+                <?php foreach ($course_sessions as $cs_item):
+                    $bar_col = $cs_item['rate'] >= 80 ? '#10b981' : ($cs_item['rate'] >= 50 ? '#f59e0b' : '#ef4444');
+                ?>
+                <tr>
+                    <td style="width: 115px; color: #475569; font-weight: bold;">#<?= $cs_item['session_id'] ?> (<?= date("d/m/Y", strtotime($cs_item['exam_date'])) ?>)</td>
+                    <td>
+                        <div class="bar-track">
+                            <?php if ($cs_item['rate'] > 0): ?>
+                            <div class="bar-fill" style="width: <?= $cs_item['rate'] ?>%; background: <?= $bar_col ?>;"></div>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                    <td style="width: 80px; text-align: right; color: #1e293b; font-weight: bold;"><?= $cs_item['present'] ?>/<?= $cs_item['enrolled'] ?> (<?= $cs_item['rate'] ?>%)</td>
+                </tr>
+                <?php endforeach; ?>
+            </table>
+        </div>
+        <?php endif; ?>
+
+        <?php if (count($course_sessions) > 0):
+            // Chart 6: attendance trend across sessions and attendance rate of each section per session
+            $trend_points = [];
+            $section_groups = [];
+            $section_names = [];
+            foreach (array_reverse($course_sessions) as $cs_t) {
+                $lbl = date("d/m", strtotime($cs_t['exam_date'])) . ' #' . $cs_t['session_id'];
+                $trend_points[] = [$lbl, $cs_t['rate']];
+                $sec_stmt = mysqli_prepare($conn, "
+                    SELECT cs.section_code, COUNT(*) AS tot,
+                           SUM(CASE WHEN LOWER(ar.status) IN ('attend', 'present') THEN 1 ELSE 0 END) AS pres
+                    FROM attendance_record ar
+                    JOIN registered_course rc ON rc.matric_id = ar.matric_id AND rc.course_code = ?
+                    LEFT JOIN course_section cs ON rc.section_id = cs.section_id
+                    WHERE ar.session_id = ?
+                    GROUP BY cs.section_code
+                    ORDER BY cs.section_code
+                ");
+                $section_groups[$lbl] = [];
+                if ($sec_stmt) {
+                    mysqli_stmt_bind_param($sec_stmt, "si", $course['course_code'], $cs_t['session_id']);
+                    mysqli_stmt_execute($sec_stmt);
+                    $sec_res = mysqli_stmt_get_result($sec_stmt);
+                    while ($sr = mysqli_fetch_assoc($sec_res)) {
+                        if ($sr['section_code'] === null || intval($sr['tot']) === 0) continue;
+                        $sname = 'Sec ' . $sr['section_code'];
+                        $section_names[$sname] = true;
+                        $section_groups[$lbl][$sname] = round(100 * intval($sr['pres']) / intval($sr['tot']));
+                    }
+                    mysqli_stmt_close($sec_stmt);
+                }
+            }
+            $section_names = array_keys($section_names);
+            sort($section_names, SORT_NATURAL);
+        ?>
+        <div style="margin: 4px 0 10px 0; page-break-inside: avoid;">
+            <div style="font-size: 8.5px; color: #334155; font-weight: bold; margin-bottom: 3px;">Attendance Trend Across Exam Sessions</div>
+            <?= psm_chart_trend($trend_points, 715, 165) ?>
+        </div>
+        <?php if (count($section_names) > 0): ?>
+        <div style="margin: 0 0 12px 0; page-break-inside: avoid;">
+            <div style="font-size: 8.5px; color: #334155; font-weight: bold; margin-bottom: 3px;">Attendance Rate by Section in Each Session (%)</div>
+            <?= psm_chart_grouped_bars($section_groups, $section_names, 715, 180) ?>
+        </div>
+        <?php endif; ?>
+        <?php endif; ?>
 
         <table class="data-table">
             <thead>
@@ -129,25 +260,17 @@ elseif ($report_type === 'course') {
                 </tr>
             </thead>
             <tbody>
-                <?php
-                $has_sessions = false;
-                while ($sess = mysqli_fetch_assoc($sess_query)):
-                    $has_sessions = true;
-                    $sid = intval($sess['session_id']);
-                    $tot_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid"));
-                    $pres_res = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM attendance_record WHERE session_id = $sid AND LOWER(status) IN ('attend', 'present')"));
-                    $rate = $tot_res['c'] > 0 ? round(($pres_res['c'] / $tot_res['c']) * 100) : 0;
-                ?>
+                <?php foreach ($course_sessions as $cs_item): ?>
                 <tr>
-                    <td>#<?= $sid ?></td>
-                    <td><?= date("d F Y", strtotime($sess['exam_date'])) ?></td>
-                    <td><?= htmlspecialchars(strtoupper($sess['location'] ?? 'UNASSIGNED')) ?></td>
-                    <td class="center"><?= $tot_res['c'] ?></td>
-                    <td class="center"><?= $pres_res['c'] ?></td>
-                    <td class="center"><?= $rate ?>%</td>
+                    <td>#<?= $cs_item['session_id'] ?></td>
+                    <td><?= date("d F Y", strtotime($cs_item['exam_date'])) ?></td>
+                    <td><?= htmlspecialchars(strtoupper($cs_item['location'] ?? 'UNASSIGNED')) ?></td>
+                    <td class="center"><?= $cs_item['enrolled'] ?></td>
+                    <td class="center"><?= $cs_item['present'] ?></td>
+                    <td class="center"><?= $cs_item['rate'] ?>%</td>
                 </tr>
-                <?php endwhile; ?>
-                <?php if (!$has_sessions): ?><tr><td colspan="6" class="center">No completed sessions found for this course.</td></tr><?php endif; ?>
+                <?php endforeach; ?>
+                <?php if (count($course_sessions) === 0): ?><tr><td colspan="6" class="center">No completed sessions found for this course.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php
@@ -164,21 +287,45 @@ elseif ($report_type === 'student') {
         $matric = mysqli_real_escape_string($conn, $matric_raw);
         if ($index > 0) echo '<div class="page-break"></div>';
 
-        $s_query = mysqli_query($conn, "SELECT s.*, u.name, u.email FROM student s JOIN users u ON s.user_id = u.user_id WHERE s.matric_id = '$matric'");
+        $s_query = mysqli_query($conn, "SELECT s.*, f.faculty_name, u.name, u.email FROM student s JOIN users u ON s.user_id = u.user_id LEFT JOIN faculty f ON s.faculty_code = f.faculty_code WHERE s.matric_id = '$matric'");
         $student = mysqli_fetch_assoc($s_query);
         if (!$student) continue;
 
         $ref_img = psm_report_student_ref_img($student['user_id']);
 
+        $stu_sem_cond = ($selected_sem_id > 0)
+            ? " AND EXISTS (
+                    SELECT 1
+                    FROM registered_course rc_sem
+                    JOIN course_section cs_sem ON rc_sem.section_id = cs_sem.section_id
+                    WHERE rc_sem.matric_id = ar.matric_id
+                      AND rc_sem.course_code = es.course_code
+                      AND cs_sem.semester_id = {$selected_sem_id}
+                )"
+            : "";
+
         $hist_query = mysqli_query($conn, "
-            SELECT ar.status, ar.timestamp, es.session_id, es.course_code, c.course_name, es.exam_date, esat.seat_number
+            SELECT ar.status, ar.timestamp, es.session_id, es.course_code, c.course_name, hs.exam_date, esat.seat_number
             FROM attendance_record ar
             JOIN exam_session es ON ar.session_id = es.session_id
+            JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
             JOIN course c ON es.course_code = c.course_code
             LEFT JOIN exam_seat esat ON ar.session_id = esat.session_id AND ar.matric_id = esat.matric_id
-            WHERE ar.matric_id = '$matric' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
-            ORDER BY es.exam_date DESC
+            WHERE ar.matric_id = '$matric' AND (LOWER(es.status) IN ('ended', 'completed') OR hs.exam_date < CURDATE()){$stu_sem_cond}
+            ORDER BY hs.exam_date DESC
         ");
+        $hist_rows = [];
+        $stu_pres = 0;
+        while ($h_r = mysqli_fetch_assoc($hist_query)) {
+            $hist_rows[] = $h_r;
+            if (in_array(strtolower($h_r['status']), ['attend', 'present'], true)) {
+                $stu_pres++;
+            }
+        }
+        $stu_tot = count($hist_rows);
+        $stu_abs = max(0, $stu_tot - $stu_pres);
+        $stu_rate = $stu_tot > 0 ? round(($stu_pres / $stu_tot) * 100) : 0;
+        $stu_abs_rate = $stu_tot > 0 ? (100 - $stu_rate) : 0;
         ?>
         <table class="header-table">
             <tr>
@@ -203,7 +350,7 @@ elseif ($report_type === 'student') {
                     <table class="meta-table">
                         <tr><td class="meta-col-label">Matric No</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['matric_id'])) ?></strong></td></tr>
                         <tr><td class="meta-col-label">Student Name</td><td class="meta-col-colon">:</td><td><strong><?= strtoupper(htmlspecialchars($student['name'])) ?></strong></td></tr>
-                        <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['faculty']) ?></td></tr>
+                        <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars(($student['faculty_code'] ?? '') . (!empty($student['faculty_name']) ? ' - ' . $student['faculty_name'] : '')) ?></td></tr>
                         <tr><td class="meta-col-label">Programme</td><td class="meta-col-colon">:</td><td><?= htmlspecialchars($student['programme']) ?></td></tr>
                     </table>
                 </td>
@@ -216,6 +363,32 @@ elseif ($report_type === 'student') {
                 </td>
             </tr>
         </table>
+
+        <?php if ($stu_tot > 0): ?>
+        <div class="insight-box">
+            <div class="insight-title">Student Attendance Overview (<?= $stu_pres ?>/<?= $stu_tot ?> Exams Attended &mdash; <?= $stu_rate ?>%)</div>
+            <table class="stacked-bar" style="width: 100%; table-layout: fixed;">
+                <tr>
+                    <?php if ($stu_rate >= 100): ?>
+                    <td style="width: 100%; background: #10b981; color: #fff; font-size: 8px; font-weight: bold; text-align: center; padding: 2px 0;">
+                        Present (<?= $stu_pres ?> / 100%)
+                    </td>
+                    <?php elseif ($stu_rate <= 0): ?>
+                    <td style="width: 100%; background: #ef4444; color: #fff; font-size: 8px; font-weight: bold; text-align: center; padding: 2px 0;">
+                        Absent (<?= $stu_abs ?> / 100%)
+                    </td>
+                    <?php else: ?>
+                    <td style="width: <?= $stu_rate ?>%; background: #10b981; color: #fff; font-size: 8px; font-weight: bold; text-align: center; padding: 2px 0;">
+                        <?= $stu_rate >= 14 ? "Present ({$stu_pres} / {$stu_rate}%)" : '' ?>
+                    </td>
+                    <td style="width: <?= $stu_abs_rate ?>%; background: #ef4444; color: #fff; font-size: 8px; font-weight: bold; text-align: center; padding: 2px 0;">
+                        <?= $stu_abs_rate >= 14 ? "Absent ({$stu_abs} / {$stu_abs_rate}%)" : '' ?>
+                    </td>
+                    <?php endif; ?>
+                </tr>
+            </table>
+        </div>
+        <?php endif; ?>
 
         <table class="data-table">
             <thead>
@@ -231,13 +404,10 @@ elseif ($report_type === 'student') {
                 </tr>
             </thead>
             <tbody>
-                <?php
-                $has_hist = false;
-                while ($hist = mysqli_fetch_assoc($hist_query)):
-                    $has_hist = true;
-                    $cap_img = psm_report_student_cap_img($hist['session_id'], $student['user_id']);
+                <?php foreach ($hist_rows as $hist):
                     $st_upper = strtoupper(htmlspecialchars($hist['status']));
                     $is_pres = ($st_upper === 'ATTEND' || $st_upper === 'PRESENT');
+                    $cap_img = $is_pres ? psm_report_student_cap_img($hist['session_id'], $student['user_id']) : '';
                 ?>
                 <tr>
                     <td><?= date("d/m/Y", strtotime($hist['exam_date'])) ?></td>
@@ -267,8 +437,8 @@ elseif ($report_type === 'student') {
                     </td>
                     <td class="center"><?= $hist['timestamp'] ? date("g:i:s A", strtotime($hist['timestamp'])) : '-' ?></td>
                 </tr>
-                <?php endwhile; ?>
-                <?php if (!$has_hist): ?><tr><td colspan="8" class="center">No attendance history found for this student.</td></tr><?php endif; ?>
+                <?php endforeach; ?>
+                <?php if ($stu_tot === 0): ?><tr><td colspan="8" class="center">No attendance history found for this student.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php
@@ -282,12 +452,81 @@ elseif ($report_type === 'faculty') {
     $selected_faculties = array_filter(array_map('trim', explode(',', $_POST['faculties'])));
 
     if (in_array('ALL', $selected_faculties, true)) {
-        $selected_faculties = ["FKAAB", "FKEE", "FKMP", "FPTV", "FPTP", "FAST", "FSKTM"];
+        $selected_faculties = [];
+        $all_fac_q = mysqli_query($conn, "SELECT faculty_code FROM faculty ORDER BY faculty_code ASC");
+        if ($all_fac_q) {
+            while ($af = mysqli_fetch_assoc($all_fac_q)) {
+                $selected_faculties[] = $af['faculty_code'];
+            }
+        }
+    }
+
+    $date_from = (!empty($_POST['filter_date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['filter_date_from'])) ? $_POST['filter_date_from'] : '';
+    $date_to = (!empty($_POST['filter_date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['filter_date_to'])) ? $_POST['filter_date_to'] : '';
+    $filter_sem_id = $selected_sem_id > 0 ? $selected_sem_id : (!empty($_POST['filter_semester_id']) ? intval($_POST['filter_semester_id']) : 0);
+    $date_cond = '';
+    if ($date_from !== '') {
+        $date_cond .= " AND hs.exam_date >= '" . mysqli_real_escape_string($conn, $date_from) . "'";
+    }
+    if ($date_to !== '') {
+        $date_cond .= " AND hs.exam_date <= '" . mysqli_real_escape_string($conn, $date_to) . "'";
+    }
+    $fc_sem_join = '';
+    $stat_sem_join = '';
+    if ($filter_sem_id > 0) {
+        $fc_sem_join = " JOIN course_section cs_sem ON rc.section_id = cs_sem.section_id AND cs_sem.semester_id = {$filter_sem_id} ";
+        $stat_sem_join = " JOIN registered_course rc_sem ON rc_sem.matric_id = ar.matric_id AND rc_sem.course_code = es.course_code
+                           JOIN course_section cs_sem ON rc_sem.section_id = cs_sem.section_id AND cs_sem.semester_id = {$filter_sem_id} ";
     }
 
     foreach ($selected_faculties as $index => $fac_raw) {
         $fac = mysqli_real_escape_string($conn, $fac_raw);
+        $fac_name_row = mysqli_fetch_assoc(mysqli_query($conn, "SELECT faculty_name FROM faculty WHERE faculty_code = '$fac'"));
+        $fac_display = $fac . (!empty($fac_name_row['faculty_name']) ? ' - ' . $fac_name_row['faculty_name'] : '');
         if ($index > 0) echo '<div class="page-break"></div>';
+
+        $fc_query = mysqli_query($conn, "
+            SELECT c.course_code, c.course_name, COUNT(DISTINCT rc.matric_id) as enrolled
+            FROM course c
+            JOIN registered_course rc ON c.course_code = rc.course_code
+            {$fc_sem_join}
+            JOIN student s ON rc.matric_id = s.matric_id
+            WHERE (c.faculty_code = '$fac' OR s.faculty_code = '$fac')
+            GROUP BY c.course_code
+            ORDER BY c.course_code ASC
+        ");
+        $fac_courses = [];
+        $fac_total_rec = 0;
+        $fac_pres_rec = 0;
+        while ($c_row = mysqli_fetch_assoc($fc_query)) {
+            $c_code = mysqli_real_escape_string($conn, $c_row['course_code']);
+            $stat_q = mysqli_query($conn, "
+                SELECT
+                    COUNT(ar.record_id) as total_records,
+                    SUM(CASE WHEN LOWER(ar.status) IN ('attend', 'present') THEN 1 ELSE 0 END) as present_records
+                FROM attendance_record ar
+                JOIN exam_session es ON ar.session_id = es.session_id
+                JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
+                {$stat_sem_join}
+                JOIN student s ON ar.matric_id = s.matric_id
+                WHERE es.course_code = '$c_code' AND (s.faculty_code = '$fac' OR es.course_code IN (SELECT course_code FROM course WHERE faculty_code = '$fac')) AND (LOWER(es.status) IN ('ended', 'completed') OR hs.exam_date < CURDATE()) {$date_cond}
+            ");
+            $stats = mysqli_fetch_assoc($stat_q);
+            $t_rec = intval($stats['total_records'] ?? 0);
+            $p_rec = intval($stats['present_records'] ?? 0);
+            $rate = $t_rec > 0 ? round(($p_rec / $t_rec) * 100) : 0;
+            $fac_total_rec += $t_rec;
+            $fac_pres_rec += $p_rec;
+            $fac_courses[] = [
+                'course_code' => $c_row['course_code'],
+                'course_name' => $c_row['course_name'],
+                'enrolled' => intval($c_row['enrolled']),
+                'total_records' => $t_rec,
+                'present_records' => $p_rec,
+                'rate' => $rate
+            ];
+        }
+        $fac_avg_rate = $fac_total_rec > 0 ? round(($fac_pres_rec / $fac_total_rec) * 100) : 0;
         ?>
         <table class="header-table">
             <tr>
@@ -307,9 +546,32 @@ elseif ($report_type === 'faculty') {
         </table>
         <div class="thick-divider"></div>
         <table class="meta-table">
-            <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars($fac) ?></strong></td></tr>
-            <tr><td class="meta-col-label">Scope</td><td class="meta-col-colon">:</td><td>Aggregated Course Attendance Rates</td></tr>
+            <tr><td class="meta-col-label">Faculty</td><td class="meta-col-colon">:</td><td><strong><?= htmlspecialchars($fac_display) ?></strong></td></tr>
+            <tr><td class="meta-col-label">Scope</td><td class="meta-col-colon">:</td><td>Aggregated Course Attendance Rates<?= ($date_from || $date_to) ? htmlspecialchars(' (' . ($date_from ?: 'Any') . ' to ' . ($date_to ?: 'Any') . ')') : '' ?></td></tr>
         </table>
+
+        <?php if (count($fac_courses) > 0): ?>
+        <div class="insight-box">
+            <div class="insight-title">Faculty Attendance Analytics (Overall Avg: <?= $fac_avg_rate ?>%)</div>
+            <table class="chart-table">
+                <?php foreach ($fac_courses as $fc):
+                    $f_col = $fc['rate'] >= 80 ? '#10b981' : ($fc['rate'] >= 50 ? '#f59e0b' : '#ef4444');
+                ?>
+                <tr>
+                    <td style="width: 90px; color: #334155; font-weight: bold;"><?= htmlspecialchars($fc['course_code']) ?></td>
+                    <td>
+                        <div class="bar-track">
+                            <?php if ($fc['rate'] > 0): ?>
+                            <div class="bar-fill" style="width: <?= $fc['rate'] ?>%; background: <?= $f_col ?>;"></div>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                    <td style="width: 55px; text-align: right; color: #1e293b; font-weight: bold;"><?= $fc['rate'] ?>%</td>
+                </tr>
+                <?php endforeach; ?>
+            </table>
+        </div>
+        <?php endif; ?>
 
         <table class="data-table">
             <thead>
@@ -321,40 +583,15 @@ elseif ($report_type === 'faculty') {
                 </tr>
             </thead>
             <tbody>
-                <?php
-                $fc_query = mysqli_query($conn, "
-                    SELECT c.course_code, c.course_name, COUNT(rc.matric_id) as enrolled
-                    FROM course c
-                    JOIN registered_course rc ON c.course_code = rc.course_code
-                    JOIN student s ON rc.matric_id = s.matric_id
-                    WHERE s.faculty = '$fac'
-                    GROUP BY c.course_code
-                ");
-                $has_courses = false;
-                while ($c_row = mysqli_fetch_assoc($fc_query)):
-                    $has_courses = true;
-                    $c_code = mysqli_real_escape_string($conn, $c_row['course_code']);
-
-                    $stat_q = mysqli_query($conn, "
-                        SELECT
-                            COUNT(ar.record_id) as total_records,
-                            SUM(CASE WHEN LOWER(ar.status) IN ('attend', 'present') THEN 1 ELSE 0 END) as present_records
-                        FROM attendance_record ar
-                        JOIN exam_session es ON ar.session_id = es.session_id
-                        JOIN student s ON ar.matric_id = s.matric_id
-                        WHERE es.course_code = '$c_code' AND s.faculty = '$fac' AND (LOWER(es.status) IN ('ended', 'completed') OR es.exam_date < CURDATE())
-                    ");
-                    $stats = mysqli_fetch_assoc($stat_q);
-                    $rate = $stats['total_records'] > 0 ? round(($stats['present_records'] / $stats['total_records']) * 100) : 0;
-                ?>
+                <?php foreach ($fac_courses as $fc): ?>
                 <tr>
-                    <td><strong><?= htmlspecialchars($c_row['course_code']) ?></strong></td>
-                    <td><?= htmlspecialchars($c_row['course_name']) ?></td>
-                    <td class="center"><?= $c_row['enrolled'] ?></td>
-                    <td class="center"><?= $rate ?>%</td>
+                    <td><strong><?= htmlspecialchars($fc['course_code']) ?></strong></td>
+                    <td><?= htmlspecialchars($fc['course_name']) ?></td>
+                    <td class="center"><?= $fc['enrolled'] ?></td>
+                    <td class="center"><?= $fc['rate'] ?>%</td>
                 </tr>
-                <?php endwhile; ?>
-                <?php if (!$has_courses): ?><tr><td colspan="4" class="center">No enrolled courses found for this faculty.</td></tr><?php endif; ?>
+                <?php endforeach; ?>
+                <?php if (count($fac_courses) === 0): ?><tr><td colspan="4" class="center">No enrolled courses found for this faculty.</td></tr><?php endif; ?>
             </tbody>
         </table>
         <?php

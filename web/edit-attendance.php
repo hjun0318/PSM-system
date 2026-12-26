@@ -12,11 +12,46 @@
         if (empty($timestamp)) {
             $timestamp = NULL;
         }
+        $is_absent_update = !in_array(strtolower(trim($status)), ['attend', 'present'], true);
+        if ($is_absent_update) {
+            $timestamp = NULL;
+        }
 
-        $stmt = mysqli_prepare($conn, "UPDATE attendance_record SET status=?, timestamp=? WHERE record_id=?");
-        mysqli_stmt_bind_param($stmt, "ssi", $status, $timestamp, $record_id);
+        ensure_attendance_leave_column($conn);
+        $info_stmt = mysqli_prepare($conn, "SELECT ar.session_id, s.user_id FROM attendance_record ar JOIN student s ON ar.matric_id = s.matric_id WHERE ar.record_id = ? LIMIT 1");
+        $rec_sid = 0;
+        $rec_suid = 0;
+        if ($info_stmt) {
+            mysqli_stmt_bind_param($info_stmt, "i", $record_id);
+            mysqli_stmt_execute($info_stmt);
+            $ir = mysqli_fetch_assoc(mysqli_stmt_get_result($info_stmt));
+            mysqli_stmt_close($info_stmt);
+            if ($ir) {
+                $rec_sid = intval($ir['session_id']);
+                $rec_suid = intval($ir['user_id']);
+            }
+        }
+
+        if ($is_absent_update) {
+            $stmt = mysqli_prepare($conn, "UPDATE attendance_record SET status=?, timestamp=NULL, leave_time=NULL WHERE record_id=?");
+            mysqli_stmt_bind_param($stmt, "si", $status, $record_id);
+        } else {
+            $stmt = mysqli_prepare($conn, "UPDATE attendance_record SET status=?, timestamp=? WHERE record_id=?");
+            mysqli_stmt_bind_param($stmt, "ssi", $status, $timestamp, $record_id);
+        }
         
         if(mysqli_stmt_execute($stmt)) {
+            if ($rec_sid > 0) {
+                if ($is_absent_update && $rec_suid > 0) {
+                    $project_root = dirname(__DIR__);
+                    foreach (["/app/shared/exam_session/{$rec_sid}/", "{$project_root}/shared/exam_session/{$rec_sid}/"] as $d) {
+                        foreach (["{$rec_suid}.jpg", "exam_leave_{$rec_suid}.jpg"] as $f) {
+                            if (file_exists($d . $f)) @unlink($d . $f);
+                        }
+                    }
+                }
+                @touch(sys_get_temp_dir() . "/psm_report_dirty_{$rec_sid}");
+            }
             header("Location: attendance-logging.php?status=updated");
             exit();
         } else {
@@ -62,7 +97,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Attendance - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/face-registration.css"> <!-- Reusing form styles -->
 

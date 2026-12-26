@@ -13,8 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['session_id']) && isse
     $session_id = intval($_POST['session_id']);
     $is_auto = intval($_POST['is_auto_start']);
     
-    // Update the is_auto_start flag in the database
-    $stmt = mysqli_prepare($conn, "UPDATE exam_session SET is_auto_start = ? WHERE session_id = ?");
+    // Update the is_auto_start flag on the parent hall_sitting
+    $stmt = mysqli_prepare($conn, "UPDATE hall_sitting hs JOIN exam_session es ON hs.sitting_id = es.sitting_id SET hs.is_auto_start = ? WHERE es.session_id = ?");
     mysqli_stmt_bind_param($stmt, "ii", $is_auto, $session_id);
     
     if (mysqli_stmt_execute($stmt)) {

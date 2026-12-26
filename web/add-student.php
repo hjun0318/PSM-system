@@ -4,6 +4,15 @@ include "auth.php";
 
 $error_msg = "";
 
+// Load faculties dynamically from faculty table
+$faculties_list = [];
+$fac_res = mysqli_query($conn, "SELECT faculty_code, faculty_name FROM faculty ORDER BY faculty_code ASC");
+if ($fac_res) {
+    while ($frow = mysqli_fetch_assoc($fac_res)) {
+        $faculties_list[] = $frow;
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $matric = trim($_POST['matric']);
 
@@ -17,66 +26,109 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (mysqli_num_rows($check_result) > 0) {
         $error_msg = "Error: The Matric Number entered is already registered in the system.";
     } else {
-        // Validate Image Upload
+        // 1b. Validate Image Upload (strict file type + real MIME + AI face verification BEFORE inserting into DB)
         if (!isset($_FILES['photo']) || $_FILES['photo']['error'] === UPLOAD_ERR_NO_FILE) {
             $error_msg = "Error: Please upload a reference image.";
+        } elseif ($_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
+            $error_msg = "Error: Failed to upload the reference image (upload error code " . intval($_FILES['photo']['error']) . ").";
         } else {
-            $name = trim($_POST['name']);
-            $email = trim($_POST['email']);
-            $password = hash('sha256', $_POST['password']);
-            $faculty = $_POST['faculty'];
-            $programme = $_POST['programme']; // Replaced programme-code with programme
-            $role = 'student';
-            
-            // 2. Insert User 
-            $add_user = "INSERT INTO users(name, email, password, role) VALUES (?, ?, ?, ?)";
-            $stmt_user = mysqli_prepare($conn, $add_user);
-            mysqli_stmt_bind_param($stmt_user, "ssss", $name, $email, $password, $role);
-            mysqli_stmt_execute($stmt_user);
-            $user_id = mysqli_insert_id($conn);
-
-            // 3. Insert Student
-            $add_student = "INSERT INTO student(matric_id, faculty, programme, user_id, has_face) VALUES (?, ?, ?, ?, 0)";
-            $stmt_student = mysqli_prepare($conn, $add_student);
-            mysqli_stmt_bind_param($stmt_student, "sssi", $matric, $faculty, $programme, $user_id);
-            mysqli_stmt_execute($stmt_student);
-
-            // 4. Setup Folders & Move File
-            $target_dir = '/app/shared/user_face/' . $user_id . '/reference/';
-            if (!is_dir($target_dir)) {
-                mkdir($target_dir, 0777, true);
-            }
-
-            // Extract extension to keep format intact (e.g. .jpg, .png)
+            $allowed_exts = ['jpg', 'jpeg', 'png', 'webp'];
+            $allowed_mimes = ['image/jpeg', 'image/png', 'image/webp'];
             $ext = strtolower(pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION));
-            $filename = $user_id . "_reference." . $ext;
-            $new_path = $target_dir . $filename;
+            $img_info = @getimagesize($_FILES['photo']['tmp_name']);
+            $real_mime = $img_info ? strtolower($img_info['mime'] ?? '') : '';
 
-            if (move_uploaded_file($_FILES['photo']['tmp_name'], $new_path)) {
-                // 5. Update Status
-                $update_face = "UPDATE student SET has_face = 1 WHERE user_id = ?";
-                $stmt_face = mysqli_prepare($conn, $update_face);
-                mysqli_stmt_bind_param($stmt_face, "i", $user_id);
-                mysqli_stmt_execute($stmt_face);
-
-                // 6. HTTP POST to new Python service endpoint
-                $payload = json_encode([
-                    'user_id' => $user_id,
-                    'image_path' => $new_path
-                ]);
-
-                $ch = curl_init('http://python:5000/register-reference');
-                curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-                curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type:application/json']);
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($ch, CURLOPT_TIMEOUT, 2); 
-                curl_exec($ch);
-                curl_close($ch);
-
-                header("Location: student-management.php");
-                exit();
+            if (!in_array($ext, $allowed_exts, true) || !in_array($real_mime, $allowed_mimes, true)) {
+                $error_msg = "Error: Unsupported file type. Please upload a valid JPG, JPEG, PNG, or WEBP image.";
             } else {
-                $error_msg = "Error: Failed to save the uploaded image.";
+                // Save to shared temp path first so Python can verify a face exists BEFORE creating the student account
+                $temp_dir = '/app/shared/temp/';
+                if (!is_dir($temp_dir)) {
+                    @mkdir($temp_dir, 0777, true);
+                }
+                $tmp_verify_path = $temp_dir . 'verify_ref_' . uniqid('', true) . '.' . $ext;
+
+                if (!move_uploaded_file($_FILES['photo']['tmp_name'], $tmp_verify_path)) {
+                    $error_msg = "Error: Failed to save the uploaded image for verification.";
+                } else {
+                    // Synchronous face verification via Python AI service
+                    $v_payload = json_encode(['image_path' => $tmp_verify_path]);
+                    $v_ch = curl_init('http://python:5000/verify-face');
+                    curl_setopt($v_ch, CURLOPT_POSTFIELDS, $v_payload);
+                    curl_setopt($v_ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+                    curl_setopt($v_ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($v_ch, CURLOPT_CONNECTTIMEOUT, 5);
+                    curl_setopt($v_ch, CURLOPT_TIMEOUT, 15);
+                    $v_raw = curl_exec($v_ch);
+                    $v_err = curl_error($v_ch);
+                    curl_close($v_ch);
+
+                    $v_res = $v_raw ? json_decode($v_raw, true) : null;
+                    if (!is_array($v_res) || empty($v_res['ok'])) {
+                        @unlink($tmp_verify_path);
+                        $reason = is_array($v_res) && !empty($v_res['error'])
+                            ? $v_res['error']
+                            : ("Face verification service unavailable" . ($v_err ? ": $v_err" : ". Please try again."));
+                        $error_msg = "Error: " . $reason;
+                    } else {
+                        // Face verified! Now create user + student and move image into permanent reference folder
+                        $name = trim($_POST['name']);
+                        $email = trim($_POST['email']);
+                        $password = hash('sha256', $_POST['password']);
+                        $faculty_code = trim($_POST['faculty_code'] ?? $_POST['faculty'] ?? '');
+                        $programme = $_POST['programme'];
+                        $role = 'student';
+
+                        // 2. Insert User
+                        $add_user = "INSERT INTO users(name, email, password, role) VALUES (?, ?, ?, ?)";
+                        $stmt_user = mysqli_prepare($conn, $add_user);
+                        mysqli_stmt_bind_param($stmt_user, "ssss", $name, $email, $password, $role);
+                        mysqli_stmt_execute($stmt_user);
+                        $user_id = mysqli_insert_id($conn);
+
+                        // 3. Insert Student
+                        $add_student = "INSERT INTO student(matric_id, faculty_code, programme, user_id, has_face) VALUES (?, ?, ?, ?, 0)";
+                        $stmt_student = mysqli_prepare($conn, $add_student);
+                        mysqli_stmt_bind_param($stmt_student, "sssi", $matric, $faculty_code, $programme, $user_id);
+                        mysqli_stmt_execute($stmt_student);
+
+                        // 4. Move verified image into permanent reference folder
+                        $target_dir = '/app/shared/user_face/' . $user_id . '/reference/';
+                        if (!is_dir($target_dir)) {
+                            mkdir($target_dir, 0777, true);
+                        }
+                        $filename = $user_id . "_reference." . $ext;
+                        $new_path = $target_dir . $filename;
+
+                        if (@rename($tmp_verify_path, $new_path) || (@copy($tmp_verify_path, $new_path) && @unlink($tmp_verify_path))) {
+                            // 5. Update Status
+                            $update_face = "UPDATE student SET has_face = 1 WHERE user_id = ?";
+                            $stmt_face = mysqli_prepare($conn, $update_face);
+                            mysqli_stmt_bind_param($stmt_face, "i", $user_id);
+                            mysqli_stmt_execute($stmt_face);
+
+                            // 6. Queue embedding generation
+                            $payload = json_encode([
+                                'user_id' => $user_id,
+                                'image_path' => $new_path
+                            ]);
+
+                            $ch = curl_init('http://python:5000/register-reference');
+                            curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+                            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type:application/json']);
+                            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                            curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+                            curl_exec($ch);
+                            curl_close($ch);
+
+                            header("Location: student-management.php");
+                            exit();
+                        } else {
+                            @unlink($tmp_verify_path);
+                            $error_msg = "Error: Failed to move the verified reference image.";
+                        }
+                    }
+                }
             }
         }
     }
@@ -89,7 +141,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Add Student & Reference Image</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/face-registration.css">
     <script src="js/sidebar.js"></script>
@@ -130,13 +181,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         <h2 class="psm-panel__title">Student Details</h2>
 
                         <div class="psm-field">
-                            <label class="psm-label" for="student_name">Full Name (as Identity Card)</label>
-                            <input class="psm-input psm-u-uppercase" type="text" id="student_name" name="name" required placeholder="e.g., LEE HONG JUN" oninput="this.value = this.value.toUpperCase()">
+                            <label class="psm-label" for="student_name">Full Name</label>
+                            <input class="psm-input psm-u-uppercase" type="text" id="student_name" name="name" required placeholder="Name" oninput="this.value = this.value.toUpperCase()">
                         </div>
 
                         <div class="psm-field">
                             <label class="psm-label" for="student_email">Email</label>
-                            <input class="psm-input" type="email" id="student_email" name="email" required pattern="^[a-zA-Z0-9._%+-]+@(student\.uthm\.edu\.my|uthm\.edu\.my)$" title="Please use a valid UTHM email address" placeholder="e.g., ai240126@student.uthm.edu.my">
+                            <input class="psm-input" type="email" id="student_email" name="email" required pattern="^[a-zA-Z0-9._%+-]+@(student\.uthm\.edu\.my|uthm\.edu\.my)$" title="Please use a valid UTHM email address" placeholder="e.g., xxxxxxxx@student.uthm.edu.my">
                         </div>
 
                         <div class="psm-field">
@@ -146,21 +197,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
                         <div class="psm-field">
                             <label class="psm-label" for="student_matric">Matric Number</label>
-                            <input class="psm-input psm-u-uppercase" type="text" id="student_matric" name="matric" required placeholder="e.g., AI240126" oninput="this.value = this.value.toUpperCase()">
+                            <input class="psm-input psm-u-uppercase" type="text" id="student_matric" name="matric" required placeholder="e.g., xxxxxxxx" oninput="this.value = this.value.toUpperCase()">
                         </div>
 
                         <!-- The faculty dropdown drives the programme dropdown (see the inline script) -->
                         <div class="psm-field">
                             <label class="psm-label" for="facultySelect">Faculty</label>
-                            <select class="psm-select" name="faculty" id="facultySelect" required>
+                            <select class="psm-select" name="faculty_code" id="facultySelect" required>
                                 <option value="">Select a Faculty</option>
-                                <option value="FKAAB">FKAAB (Faculty of Civil Engineering and Built Environment)</option>
-                                <option value="FKEE">FKEE (Faculty of Electric and Electronic Engineering)</option>
-                                <option value="FKMP">FKMP (Faculty of Mechanical and Manufacturing Engineering)</option>
-                                <option value="FPTV">FPTV (Faculty of Technical and Vocational Education)</option>
-                                <option value="FPTP">FPTP (Faculty of Technology Management and Business)</option>
-                                <option value="FAST">FAST (Faculty of Applied Science and Technology)</option>
-                                <option value="FSKTM">FSKTM (Faculty of Science Computer and Information Technology)</option>
+                                <?php foreach ($faculties_list as $fac): ?>
+                                    <option value="<?= htmlspecialchars($fac['faculty_code']) ?>"><?= htmlspecialchars($fac['faculty_code'] . ' (' . $fac['faculty_name'] . ')') ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
@@ -179,8 +226,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="32" height="32"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                             </span>
                             <span class="psm-upload__title">Upload Reference Image</span>
-                            <span class="psm-upload__text">Select exactly 1 clear photo of the face</span>
-                            <input type="file" name="photo" id="photo" accept="image/*" class="hidden" required style="display: none;">
+                            <span class="psm-upload__text">Select 1 clear front-facing photo (JPG, JPEG, PNG, or WEBP only)</span>
+                            <input type="file" name="photo" id="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="hidden" required style="display: none;">
                         </label>
                             
                             <!-- Single Upload Preview -->
@@ -326,8 +373,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 return;
             }
             
-            const file = files[0]; 
-            if (file && file.type.startsWith('image/')) {
+            const file = files[0];
+            const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+            const allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+            const fileExt = file ? (file.name.split('.').pop() || '').toLowerCase() : '';
+            if (!file || !allowedMimes.includes((file.type || '').toLowerCase()) || !allowedExts.includes(fileExt)) {
+                PSM.alert("Unsupported file type. Please upload a valid JPG, JPEG, PNG, or WEBP image.");
+                fileInput.value = '';
+                return;
+            }
+            if (file) {
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     const img = document.createElement('img');

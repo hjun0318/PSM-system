@@ -10,6 +10,16 @@ document.addEventListener('DOMContentLoaded', async function() {
     const form = document.getElementById('studentFaceForm');
     const fileInput = document.getElementById('photos');
     const uploadGallery = document.getElementById('uploadGallery');
+    const poseCard = document.getElementById('guidedPoseCard');
+    const poseIconEl = document.getElementById('guidedPoseIcon');
+    const poseStepEl = document.getElementById('guidedPoseStep');
+    const poseTitleEl = document.getElementById('guidedPoseTitle');
+    const poseDescEl = document.getElementById('guidedPoseDesc');
+    const progressFillEl = document.getElementById('guidedProgressFill');
+    const camOverlay = document.getElementById('cameraPoseOverlay');
+    const camOverlayIcon = document.getElementById('overlayPoseIcon');
+    const camOverlayText = document.getElementById('overlayPoseText');
+    const faceOval = document.getElementById('faceOvalGuide');
 
     let videoStream = null;
     let captureState = 0; 
@@ -18,20 +28,43 @@ document.addEventListener('DOMContentLoaded', async function() {
     let holdCounter = 0;
     const REQUIRED_HOLDS = 5; 
 
-    // --- 11-STEP SEQUENCE LOGIC (INCLUDING FACE WITH MASK) ---
+    // --- 11-STEP SEQUENCE LOGIC WITH VISUAL ICONS & SHORT HUD CUES ---
     const CAPTURE_STEPS = [
-        { title: "1. Straight Front", msg: "Look straight at the camera", check: (y, p) => y > 0.35 && y < 0.65 },
-        { title: "2. Slight Left", msg: "Turn head SLIGHTLY left (~15°)", check: (y, p) => y >= 0.55 && y <= 0.75 },
-        { title: "3. Slight Right", msg: "Turn head SLIGHTLY right (~15°)", check: (y, p) => y >= 0.25 && y <= 0.45 },
-        { title: "4. Full Left", msg: "Turn head further LEFT (~30°)", check: (y, p) => y > 0.75 },
-        { title: "5. Full Right", msg: "Turn head further RIGHT (~30°)", check: (y, p) => y < 0.25 },
-        { title: "6. Look Down", msg: "Tilt head slightly DOWN", check: (y, p) => p > 0.37 },
-        { title: "7. Look Up", msg: "Tilt head slightly UP", check: (y, p) => p < 0.25 },
-        { title: "8. Dim Light", msg: "Dim room lights. Look straight.", manual: true },
-        { title: "9. Bright Light", msg: "Look straight. Screen is illuminated bright white.", manual: true },
-        { title: "10. Glasses On", msg: "Put on your glasses (if any) and look straight.", manual: true },
-        { title: "11. Face with Mask", msg: "Wear your face mask (or cover nose & mouth) and look straight.", manual: true }
+        { title: "1. Straight Front", icon: "🙂", short: "LOOK STRAIGHT", msg: "Center your face inside the oval and look straight at the camera", check: (y, p) => y > 0.35 && y < 0.65 },
+        { title: "2. Slight Left", icon: "⬅️", short: "TURN LEFT ~15°", msg: "Turn your head SLIGHTLY to the left (~15°)", check: (y, p) => y >= 0.55 && y <= 0.75 },
+        { title: "3. Slight Right", icon: "➡️", short: "TURN RIGHT ~15°", msg: "Turn your head SLIGHTLY to the right (~15°)", check: (y, p) => y >= 0.25 && y <= 0.45 },
+        { title: "4. Full Left", icon: "⏪", short: "TURN FURTHER LEFT ~30°", msg: "Turn your head FURTHER left (~30°)", check: (y, p) => y > 0.75 },
+        { title: "5. Full Right", icon: "⏩", short: "TURN FURTHER RIGHT ~30°", msg: "Turn your head FURTHER right (~30°)", check: (y, p) => y < 0.25 },
+        { title: "6. Look Down", icon: "⬇️", short: "TILT HEAD DOWN", msg: "Tilt your chin slightly DOWN while keeping eyes visible", check: (y, p) => p > 0.37 },
+        { title: "7. Look Up", icon: "⬆️", short: "TILT HEAD UP", msg: "Tilt your chin slightly UP toward the top of the screen", check: (y, p) => p < 0.25 },
+        { title: "8. Dim Light", icon: "🌙", short: "DIM LIGHT • CLICK CAPTURE", msg: "Dim room lights or move to softer lighting, then click Capture Now.", manual: true },
+        { title: "9. Bright Light", icon: "☀️", short: "BRIGHT LIGHT • CLICK CAPTURE", msg: "Screen is bright white to illuminate your face. Look straight and click Capture Now.", manual: true },
+        { title: "10. Glasses On", icon: "👓", short: "GLASSES ON • CLICK CAPTURE", msg: "Put on your glasses (if you wear them), look straight, and click Capture Now.", manual: true },
+        { title: "11. Face with Mask", icon: "😷", short: "WEAR MASK • CLICK CAPTURE", msg: "Wear your face mask (covering nose & mouth), look straight, and click Capture Face with Mask.", manual: true }
     ];
+
+    function updateVisualGuide(stepIdx, isMatched, holdNow) {
+        if (!poseCard || stepIdx >= CAPTURE_STEPS.length) return;
+        const step = CAPTURE_STEPS[stepIdx];
+        poseCard.classList.add('active');
+        if (camOverlay) camOverlay.classList.add('active');
+        if (faceOval) faceOval.classList.add('active');
+
+        if (poseIconEl) poseIconEl.textContent = step.icon || '🙂';
+        if (poseStepEl) poseStepEl.textContent = `Step ${stepIdx + 1} of ${CAPTURE_STEPS.length}`;
+        if (poseTitleEl) poseTitleEl.textContent = step.title.replace(/^\d+\.\s*/, '');
+        if (poseDescEl) poseDescEl.textContent = step.msg;
+        if (progressFillEl) progressFillEl.style.width = `${Math.round((stepIdx / CAPTURE_STEPS.length) * 100)}%`;
+
+        if (camOverlay) camOverlay.classList.toggle('matched', Boolean(isMatched));
+        if (faceOval) faceOval.classList.toggle('matched', Boolean(isMatched));
+        if (camOverlayIcon) camOverlayIcon.textContent = isMatched ? '✅' : (step.icon || '🙂');
+        if (camOverlayText) {
+            camOverlayText.textContent = isMatched
+                ? `HOLD STEADY (${holdNow}/${REQUIRED_HOLDS})`
+                : step.short;
+        }
+    }
 
     // --- STRICT UPLOAD VALIDATION ---
     fileInput.addEventListener('change', function(event) {
@@ -205,6 +238,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
         // --- MANUAL STEP LOGIC (Bright light, glasses, face with mask) ---
         if (currentStep.manual) {
+            updateVisualGuide(captureState, false, 0);
             instructionBox.textContent = `Step ${captureState + 1}/11: ${currentStep.msg}`;
             instructionBox.className = "instruction-box warning";
             manualCaptureBtn.classList.remove('hidden');
@@ -241,6 +275,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
             if (currentStep.check(yaw, pitch)) {
                 holdCounter++;
+                updateVisualGuide(captureState, true, holdCounter);
                 instructionBox.className = "instruction-box success";
                 instructionBox.textContent = `Perfect! Hold steady... ${holdCounter}/${REQUIRED_HOLDS}`;
                 
@@ -250,11 +285,13 @@ document.addEventListener('DOMContentLoaded', async function() {
                 }
             } else {
                 holdCounter = 0;
+                updateVisualGuide(captureState, false, 0);
                 instructionBox.className = "instruction-box";
                 instructionBox.textContent = `Step ${captureState + 1}/11: ${currentStep.msg}`;
             }
         } else {
             holdCounter = 0;
+            updateVisualGuide(captureState, false, 0);
             instructionBox.className = "instruction-box warning";
             instructionBox.textContent = "No face detected. Step into frame.";
         }
@@ -322,6 +359,11 @@ document.addEventListener('DOMContentLoaded', async function() {
         
         document.documentElement.classList.remove('psm-softbox-active');
         document.body.classList.remove('psm-softbox-active');
+
+        if (poseCard) poseCard.classList.remove('active');
+        if (camOverlay) camOverlay.classList.remove('active', 'matched');
+        if (faceOval) faceOval.classList.remove('active', 'matched');
+        if (progressFillEl && captureState >= 11) progressFillEl.style.width = '100%';
         
         video.classList.add('hidden');
         overlayCanvas.classList.add('hidden');

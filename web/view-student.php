@@ -9,10 +9,11 @@
 
     $matric = mysqli_real_escape_string($conn, $_GET['id']);
 
-    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.faculty, s.programme, 
+    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.faculty_code, f.faculty_name, s.programme, 
                      (SELECT COUNT(*) FROM facial_embedding fe WHERE fe.user_id = u.user_id) as embedding_count
               FROM users u 
               JOIN student s ON u.user_id = s.user_id 
+              LEFT JOIN faculty f ON s.faculty_code = f.faculty_code
               WHERE s.matric_id = '$matric'";
     $result = mysqli_query($conn, $query);
     $student = mysqli_fetch_assoc($result);
@@ -60,7 +61,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Student Profile - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
     <style>
@@ -257,7 +257,7 @@
 
                         <div class="data-block" style="grid-column: 1 / -1;">
                             <span class="data-label">Academic Faculty</span>
-                            <span class="data-value"><?= htmlspecialchars($student['faculty']) ?></span>
+                            <span class="data-value"><?= htmlspecialchars($student['faculty_code'] . (!empty($student['faculty_name']) ? ' - ' . $student['faculty_name'] : '')) ?></span>
                         </div>
 
                         <div class="data-block" style="grid-column: 1 / -1;">

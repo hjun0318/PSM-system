@@ -19,8 +19,8 @@
         }
     }
 
-    // Fetch all cameras with their exam hall locations
-    $query = "SELECT c.camera_id, c.rtsp, c.operational_status, eh.location 
+    // Fetch all cameras with their exam hall locations and role type
+    $query = "SELECT c.camera_id, c.rtsp, c.type, c.operational_status, eh.location 
               FROM camera c 
               LEFT JOIN exam_hall eh ON c.exam_hall_id = eh.exam_hall_id 
               ORDER BY eh.location ASC, c.camera_id ASC";
@@ -33,7 +33,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Camera Management - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/student-management.css"> <!-- Reusing table styles -->
     <script src="js/sidebar.js"></script>
@@ -66,7 +65,7 @@
             <div class="psm-page-header">
                 <div>
                     <h2 class="psm-page-header__title">System Cameras</h2>
-                    <p class="psm-page-header__desc">Hall cameras, their RTSP source and live status.</p>
+                    <!-- <p class="psm-page-header__desc">Hall cameras, their RTSP source and live status.</p> -->
                 </div>
                 <div class="psm-page-header__actions">
                     <a href="add-camera.php" class="psm-btn psm-btn--primary">
@@ -84,6 +83,7 @@
                         <thead>
                             <tr>
                                 <th>Camera ID</th>
+                                <th>Role / Type</th>
                                 <th>Exam Hall Location</th>
                                 <th>RTSP Stream URL</th>
                                 <th>Live Status</th>
@@ -93,10 +93,32 @@
                         <tbody>
                             <?php if($result && mysqli_num_rows($result) > 0): ?>
                                 <?php while($cam = mysqli_fetch_assoc($result)): ?>
+                                <?php
+                                    $cam_type_val = strtolower(trim($cam['type'] ?? 'attendance'));
+                                    $is_hw_cam = (strtolower(trim($cam['source_type'] ?? 'rtsp')) === 'hardware') || (stripos($cam['rtsp'] ?? '', 'hardware://') === 0);
+                                ?>
                                 <tr class="camera-row" data-cam-id="<?= $cam['camera_id'] ?>" data-rtsp="<?= htmlspecialchars($cam['rtsp']) ?>">
-                                    <td class="font-medium">CAM-<?= htmlspecialchars($cam['camera_id']) ?></td>
+                                    <td class="font-medium">
+                                        CAM-<?= htmlspecialchars($cam['camera_id']) ?>
+                                        <?php if ($is_hw_cam): ?>
+                                            <span class="psm-badge psm-badge--info" style="margin-left: 0.35rem; font-size: 0.68rem;">Hardware</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($cam_type_val === 'temp leave'): ?>
+                                            <span class="psm-badge psm-badge--warning">Temp Leave</span>
+                                        <?php else: ?>
+                                            <span class="psm-badge psm-badge--brand">Attendance</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= htmlspecialchars($cam['location'] ?? 'Unassigned') ?></td>
-                                    <td><span class="rtsp-text" title="<?= htmlspecialchars($cam['rtsp']) ?>"><?= htmlspecialchars($cam['rtsp']) ?></span></td>
+                                    <td>
+                                        <?php if ($is_hw_cam): ?>
+                                            <a href="hardware-camera-node.php?cam=<?= intval($cam['camera_id']) ?>" class="psm-btn psm-btn--secondary psm-btn--sm" style="font-size: 0.78rem;">Launch Camera Node</a>
+                                        <?php else: ?>
+                                            <span class="rtsp-text" title="<?= htmlspecialchars($cam['rtsp']) ?>"><?= htmlspecialchars($cam['rtsp']) ?></span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="status-cell">
                                         <?php if(strtolower($cam['operational_status']) == 'active'): ?>
                                             <span class="psm-status psm-status--success">Active</span>

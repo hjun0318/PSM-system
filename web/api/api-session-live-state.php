@@ -58,14 +58,17 @@ if (!$exam) {
     exit();
 }
 
+ensure_attendance_leave_column($conn);
+ensure_registered_course_section_column($conn);
+
 $col_chk = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
 $has_section_col = ($col_chk && mysqli_num_rows($col_chk) > 0);
 
 if ($has_section_col) {
     $student_query = "
-        SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id,
+        SELECT ar.record_id, ar.status, ar.timestamp, ar.leave_time, u.name, u.user_id, s.matric_id,
                esat.grid_row, esat.grid_col, esat.seat_number,
-               COALESCE(cs.section_code, (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = ? AND (? = 0 OR cs2.semester_id = ?))) as section_code
+               COALESCE(cs.section_code, (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = ? AND (? = 0 OR cs2.semester_id = ?))) as section_code
         FROM attendance_record ar
         JOIN student s ON ar.matric_id = s.matric_id
         JOIN users u ON s.user_id = u.user_id
@@ -79,9 +82,9 @@ if ($has_section_col) {
     mysqli_stmt_bind_param($student_stmt, "siisi", $exam['course_code'], $active_sem_id, $active_sem_id, $exam['course_code'], $session_id);
 } else {
     $student_query = "
-        SELECT ar.record_id, ar.status, ar.timestamp, u.name, u.user_id, s.matric_id,
+        SELECT ar.record_id, ar.status, ar.timestamp, ar.leave_time, u.name, u.user_id, s.matric_id,
                esat.grid_row, esat.grid_col, esat.seat_number,
-               (SELECT GROUP_CONCAT(DISTINCT cs2.section_code ORDER BY cs2.section_code ASC SEPARATOR ', ') FROM course_section cs2 WHERE cs2.course_code = ? AND (? = 0 OR cs2.semester_id = ?)) as section_code
+               (SELECT CASE WHEN COUNT(DISTINCT cs2.section_code) = 1 THEN MIN(cs2.section_code) ELSE NULL END FROM course_section cs2 WHERE cs2.course_code = ? AND (? = 0 OR cs2.semester_id = ?)) as section_code
         FROM attendance_record ar
         JOIN student s ON ar.matric_id = s.matric_id
         JOIN users u ON s.user_id = u.user_id
@@ -112,8 +115,10 @@ while ($row = mysqli_fetch_assoc($student_result)) {
         'name' => $row['name'],
         'section_code' => !empty($row['section_code']) ? $row['section_code'] : (!empty($exam['sections']) ? $exam['sections'] : 'N/A'),
         'is_present' => $is_present,
-        'status_label' => $is_present ? 'Attend' : 'Absent',
+        'has_left' => !empty($row['leave_time']),
+        'status_label' => $is_present ? (!empty($row['leave_time']) ? 'Attend (Left)' : 'Attend') : 'Absent',
         'timestamp_display' => !empty($row['timestamp']) ? date("g:i a.", strtotime($row['timestamp'])) : 'N/A',
+        'leave_time_display' => !empty($row['leave_time']) ? date("g:i a.", strtotime($row['leave_time'])) : '-',
         'grid_row' => $row['grid_row'] !== null ? intval($row['grid_row']) : null,
         'grid_col' => $row['grid_col'] !== null ? intval($row['grid_col']) : null,
         'seat_number' => $row['seat_number']

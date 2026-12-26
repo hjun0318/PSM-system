@@ -349,32 +349,64 @@ if (!function_exists('psm_test_shared_root')) {
         $restored_tables = 0;
         $restored_rows = 0;
 
+        // Schema-evolution compatibility maps so older snapshots restore cleanly
+        // without wiping newly added tables (e.g., alert_device, faculty, hall_sitting).
+        $table_aliases = [
+            'short_leave' => 'temporary_leave',
+        ];
+        $column_aliases = [
+            'student' => [
+                'faculty' => 'faculty_code',
+            ],
+        ];
+
+        // Resolve which live tables this snapshot actually covers
+        $resolved_tables = [];
+        foreach ($snapshot['tables'] as $snap_table => $tdata) {
+            $target_table = $snap_table;
+            if (!isset($live_inventory[$target_table]) && isset($table_aliases[$snap_table]) && isset($live_inventory[$table_aliases[$snap_table]])) {
+                $target_table = $table_aliases[$snap_table];
+            }
+            if (!isset($live_inventory[$target_table])) {
+                continue;
+            }
+            $resolved_tables[$target_table] = $tdata;
+        }
+
+        $auto_increments = [];
+
         mysqli_query($conn, "SET FOREIGN_KEY_CHECKS = 0");
+        mysqli_begin_transaction($conn);
         try {
-            // Clear every current table first so rows added after snapshot are wiped cleanly
-            foreach (array_keys($live_inventory) as $live_table) {
-                $safe_table = str_replace('`', '``', $live_table);
+            // Only clear live tables that are present in this snapshot so newly introduced
+            // tables (such as alert_device or faculty) are NEVER accidentally wiped!
+            foreach (array_keys($resolved_tables) as $target_table) {
+                $safe_table = str_replace('`', '``', $target_table);
                 if (!mysqli_query($conn, "DELETE FROM `{$safe_table}`")) {
-                    throw new RuntimeException("Failed to clear `{$live_table}`: " . mysqli_error($conn));
+                    throw new RuntimeException("Failed to clear `{$target_table}`: " . mysqli_error($conn));
                 }
             }
 
-            foreach ($snapshot['tables'] as $table_name => $tdata) {
-                if (!isset($live_inventory[$table_name])) {
-                    continue;
-                }
+            foreach ($resolved_tables as $table_name => $tdata) {
                 $safe_table = str_replace('`', '``', $table_name);
                 $live_col_names = array_flip(array_map(function ($c) {
                     return $c['name'];
                 }, $live_inventory[$table_name]['columns']));
+                $col_map = $column_aliases[$table_name] ?? [];
 
                 $snap_cols = $tdata['columns'] ?? [];
                 $active_indices = [];
                 $insert_col_sql = [];
+                $mapped_live_cols = [];
                 foreach ($snap_cols as $idx => $sc) {
-                    if (isset($live_col_names[$sc['name']])) {
+                    $src_name = $sc['name'];
+                    $dest_name = isset($live_col_names[$src_name])
+                        ? $src_name
+                        : (isset($col_map[$src_name]) && isset($live_col_names[$col_map[$src_name]]) ? $col_map[$src_name] : null);
+                    if ($dest_name !== null && !isset($mapped_live_cols[$dest_name])) {
+                        $mapped_live_cols[$dest_name] = true;
                         $active_indices[] = $idx;
-                        $safe_col = str_replace('`', '``', $sc['name']);
+                        $safe_col = str_replace('`', '``', $dest_name);
                         $insert_col_sql[] = "`{$safe_col}`";
                     }
                 }
@@ -403,13 +435,23 @@ if (!function_exists('psm_test_shared_root')) {
                 }
 
                 if (isset($tdata['auto_increment']) && $tdata['auto_increment'] !== null) {
-                    $ai = max(1, intval($tdata['auto_increment']));
-                    mysqli_query($conn, "ALTER TABLE `{$safe_table}` AUTO_INCREMENT = {$ai}");
+                    $auto_increments[$safe_table] = max(1, intval($tdata['auto_increment']));
                 }
                 $restored_tables++;
             }
+
+            mysqli_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            mysqli_query($conn, "SET FOREIGN_KEY_CHECKS = 1");
+            throw $e;
         } finally {
             mysqli_query($conn, "SET FOREIGN_KEY_CHECKS = 1");
+        }
+
+        // Apply AUTO_INCREMENT counters AFTER commit so DDL does not break transaction atomicity
+        foreach ($auto_increments as $safe_table => $ai) {
+            mysqli_query($conn, "ALTER TABLE `{$safe_table}` AUTO_INCREMENT = {$ai}");
         }
 
         $cleaned_files = 0;
@@ -507,7 +549,7 @@ if (!function_exists('psm_test_shared_root')) {
     {
         return psm_test_wipe_tables_and_artifacts(
             $conn,
-            ['short_leave', 'recognition_event', 'notification', 'report'],
+            ['temporary_leave', 'recognition_event', 'notification', 'report'],
             ['reports', 'temp']
         );
     }
@@ -521,7 +563,7 @@ if (!function_exists('psm_test_shared_root')) {
         return psm_test_wipe_tables_and_artifacts(
             $conn,
             [
-                'short_leave',
+                'temporary_leave',
                 'attendance_record',
                 'exam_seat',
                 'session_invigilator',
@@ -529,6 +571,7 @@ if (!function_exists('psm_test_shared_root')) {
                 'notification',
                 'report',
                 'exam_session',
+                'hall_sitting',
             ],
             ['reports', 'temp', 'exam_session']
         );

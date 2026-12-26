@@ -88,6 +88,14 @@
     border-radius: 9999px;
     font-size: 0.85rem;
     font-weight: 600;
+    white-space: nowrap;
+}
+.status-tag svg {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
 }
 .status-scheduled { background: var(--psm-success-soft); color: var(--psm-success-text); border: 1px solid var(--psm-success-border); }
 .status-unscheduled { background: var(--psm-warning-soft); color: var(--psm-warning-text); border: 1px solid var(--psm-warning-border); }
@@ -426,7 +434,7 @@ select.form-input {
 
 /* --- CALENDAR OVERRIDES --- */
 .fc .fc-toolbar-chunk:nth-child(2) { display: flex; justify-content: center; align-items: center; flex: 1; }
-.fc { font-family: 'Inter', sans-serif; background: var(--psm-surface); border-radius: 0.75rem; border: 1px solid var(--psm-border); overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.fc { font-family: var(--psm-font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); background: var(--psm-surface); border-radius: 0.75rem; border: 1px solid var(--psm-border); overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
 .fc .fc-toolbar { padding: 1.5rem; margin: 0 !important; background: var(--psm-surface); border-bottom: 1px solid var(--psm-border); }
 .fc .fc-toolbar-title { font-size: 1.25rem; font-weight: 700; color: var(--psm-text); }
 .fc .fc-button-primary { background: var(--psm-surface); color: var(--psm-text); border: 1px solid var(--psm-border-strong); text-transform: capitalize; font-weight: 600; padding: 0.4rem 1rem; }

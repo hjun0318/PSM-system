@@ -36,4 +36,4 @@ RUN python -c "import onnxruntime as ort; print('ONNX Runtime:', ort.__version__
 
 COPY ./python/ .
 
-CMD sh -c "python -u exam-schedular_daemon.py & uvicorn main:app --host 0.0.0.0 --port 5000"
+CMD sh -c "python -u exam-schedular_daemon.py & uvicorn main:app --host 0.0.0.0 --port 5000 --reload"

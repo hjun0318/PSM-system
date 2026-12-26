@@ -49,6 +49,11 @@ $role_permissions = [
         'edit-camera.php',
         'delete-camera.php',
         'camera-detail.php',
+        'alert-device-management.php',
+        'add-alert-device.php',
+        'edit-alert-device.php',
+        'delete-alert-device.php',
+        'api-alert-device.php',
         'notification.php',
         'send-reminders.php',
         'api-notifications.php',
@@ -72,7 +77,11 @@ $role_permissions = [
         'api-short-leave.php',
         'api-session-live-state.php',
         'test-suite.php',
-        'api-test-db-tools.php'
+        'api-test-db-tools.php',
+        'face-accuracy-test.php',
+        'api-face-accuracy-test.php',
+        'hardware-camera-node.php',
+        'api-camera-ingest.php'
     ],
     
     'invigilator' => [
@@ -98,9 +107,14 @@ $role_permissions = [
         'camera-status.php',
         'stream-proxy.php',
         'api-check-camera.php',
+        'api-alert-device.php',
         'serve-image.php',
         'report.php',
-        'process-report.php'
+        'process-report.php',
+        'face-accuracy-test.php',
+        'api-face-accuracy-test.php',
+        'hardware-camera-node.php',
+        'api-camera-ingest.php'
     ],
     
     'student' => [

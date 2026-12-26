@@ -8,7 +8,6 @@
     <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
     <title>Notification Tester</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/psm/psm.css">
 </head>

@@ -30,11 +30,12 @@
             SELECT si.invigilator_id 
             FROM session_invigilator si
             JOIN exam_session es ON si.session_id = es.session_id
-            WHERE es.exam_date = ? 
-              AND es.start_time < CAST(? AS TIME) 
+            JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
+            WHERE hs.exam_date = ? 
+              AND hs.start_time < CAST(? AS TIME) 
               AND es.end_time > CAST(? AS TIME)
               AND es.session_id != ?
-              AND es.exam_hall_id != ?
+              AND hs.exam_hall_id != ?
         )
         ORDER BY u.name ASC
     ";
@@ -54,11 +55,12 @@
         SELECT DISTINCT i.invigilator_id, u.name, si.role, es.course_code
         FROM session_invigilator si
         JOIN exam_session es ON si.session_id = es.session_id
+        JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
         JOIN invigilator i ON si.invigilator_id = i.invigilator_id
         JOIN users u ON i.user_id = u.user_id
-        WHERE es.exam_date = ? 
-          AND es.exam_hall_id = ? 
-          AND es.start_time < CAST(? AS TIME) 
+        WHERE hs.exam_date = ? 
+          AND hs.exam_hall_id = ? 
+          AND hs.start_time < CAST(? AS TIME) 
           AND es.end_time > CAST(? AS TIME)
           AND es.session_id != ?
     ";

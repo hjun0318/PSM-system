@@ -18,9 +18,11 @@
         die("Camera not found.");
     }
 
-    // Get the exact domain/IP the user is browsing from to ensure cross-network compatibility
-    $server_host = $_SERVER['SERVER_NAME'];
-    $stream_url = "http://" . $server_host . ":5002/preview/" . $camera_id;
+    // Use same-origin PHP proxy so live preview works over HTTPS & Cloudflare Tunnel (no port 5102 / mixed-content issues)
+    $is_hw_cam = (strtolower(trim($camera['source_type'] ?? 'rtsp')) === 'hardware') || (stripos(trim($camera['rtsp'] ?? ''), 'hardware://') === 0);
+    $stream_url = $is_hw_cam
+        ? ("stream-proxy.php?type=hardware&cam=" . $camera_id)
+        : ("stream-proxy.php?type=preview&cam=" . $camera_id);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -29,7 +31,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Preview: CAM-<?= $camera_id ?></title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <style>
         .preview-container {

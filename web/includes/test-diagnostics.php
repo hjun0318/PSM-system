@@ -100,12 +100,12 @@ if (!function_exists('psm_diag_case')) {
 
         try {
             if (in_array('schema', $suites, true)) {
-                $results[] = psm_diag_case('schema', 'All 18 Core Tables Exist', function () use ($pre_inventory) {
+                $results[] = psm_diag_case('schema', 'All 21 Core Tables Exist', function () use ($pre_inventory) {
                     $expected = [
-                        'attendance_record', 'camera', 'course', 'course_section', 'exam_hall',
-                        'exam_seat', 'exam_session', 'facial_embedding', 'invigilator', 'notification',
-                        'recognition_event', 'registered_course', 'report', 'semester',
-                        'session_invigilator', 'short_leave', 'student', 'users'
+                        'alert_device', 'attendance_record', 'camera', 'course', 'course_section', 'exam_hall',
+                        'exam_seat', 'exam_session', 'facial_embedding', 'faculty', 'hall_sitting',
+                        'invigilator', 'notification', 'recognition_event', 'registered_course',
+                        'report', 'semester', 'session_invigilator', 'temporary_leave', 'student', 'users'
                     ];
                     $missing = array_diff($expected, array_keys($pre_inventory));
                     psm_diag_assert(empty($missing), 'Missing tables: ' . implode(', ', $missing));
@@ -220,7 +220,7 @@ if (!function_exists('psm_diag_case')) {
                     $ctx['user_id'] = mysqli_insert_id($conn);
                     mysqli_stmt_close($u_stmt);
 
-                    $s_stmt = mysqli_prepare($conn, "INSERT INTO student (matric_id, faculty, programme, user_id, has_face) VALUES (?, 'FSKTM', 'BIT', ?, 0)");
+                    $s_stmt = mysqli_prepare($conn, "INSERT INTO student (matric_id, faculty_code, programme, user_id, has_face) VALUES (?, 'FSKTM', 'BIT', ?, 0)");
                     mysqli_stmt_bind_param($s_stmt, "si", $ctx['matric_id'], $ctx['user_id']);
                     psm_diag_assert(mysqli_stmt_execute($s_stmt), 'Insert student failed');
                     mysqli_stmt_close($s_stmt);
@@ -252,8 +252,14 @@ if (!function_exists('psm_diag_case')) {
                     $ctx['invigilator_id'] = $inv_row['invigilator_id'];
 
                     $date = date('Y-m-d');
-                    $sess_stmt = mysqli_prepare($conn, "INSERT INTO exam_session (course_code, exam_date, start_time, end_time, exam_hall_id, status, is_auto_start, is_auto_end) VALUES (?, ?, '09:00:00', '11:00:00', ?, 'Scheduled', 0, 0)");
-                    mysqli_stmt_bind_param($sess_stmt, "ssi", $ctx['course_code'], $date, $ctx['hall_id']);
+                    $sit_stmt = mysqli_prepare($conn, "INSERT INTO hall_sitting (exam_hall_id, exam_date, start_time, end_time, is_auto_start) VALUES (?, ?, '09:00:00', '11:00:00', 0)");
+                    mysqli_stmt_bind_param($sit_stmt, "is", $ctx['hall_id'], $date);
+                    psm_diag_assert(mysqli_stmt_execute($sit_stmt), 'Insert hall_sitting failed: ' . mysqli_error($conn));
+                    $sit_id = mysqli_insert_id($conn);
+                    mysqli_stmt_close($sit_stmt);
+
+                    $sess_stmt = mysqli_prepare($conn, "INSERT INTO exam_session (sitting_id, course_code, end_time, status, is_auto_end) VALUES (?, ?, '11:00:00', 'Scheduled', 0)");
+                    mysqli_stmt_bind_param($sess_stmt, "is", $sit_id, $ctx['course_code']);
                     psm_diag_assert(mysqli_stmt_execute($sess_stmt), 'Insert exam_session failed: ' . mysqli_error($conn));
                     $ctx['session_id'] = mysqli_insert_id($conn);
                     mysqli_stmt_close($sess_stmt);
@@ -272,7 +278,8 @@ if (!function_exists('psm_diag_case')) {
                     $ov_stmt = mysqli_prepare($conn, "
                         SELECT COUNT(*) AS occ FROM exam_seat seat
                         JOIN exam_session es ON seat.session_id = es.session_id
-                        WHERE es.exam_hall_id = ? AND es.exam_date = ? AND es.start_time < '10:30:00' AND es.end_time > '09:30:00'
+                        JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
+                        WHERE hs.exam_hall_id = ? AND hs.exam_date = ? AND hs.start_time < '10:30:00' AND es.end_time > '09:30:00'
                     ");
                     mysqli_stmt_bind_param($ov_stmt, "is", $ctx['hall_id'], $date);
                     mysqli_stmt_execute($ov_stmt);
@@ -318,28 +325,28 @@ if (!function_exists('psm_diag_case')) {
                     return "Session #{$ctx['session_id']} active; Attendance #{$ctx['record_id']} toggled Absent -> Attend";
                 });
 
-                $results[] = psm_diag_case('session_leave', 'Short Leave Departure, Duplicate Guard & Return Duration', function () use ($conn, $ctx) {
-                    $leave_stmt = mysqli_prepare($conn, "INSERT INTO short_leave (matric_id, session_id, leave_time) VALUES (?, ?, DATE_SUB(NOW(), INTERVAL 45 SECOND))");
+                $results[] = psm_diag_case('session_leave', 'Temporary Leave Departure, Duplicate Guard & Return Duration', function () use ($conn, $ctx) {
+                    $leave_stmt = mysqli_prepare($conn, "INSERT INTO temporary_leave (matric_id, session_id, leave_time) VALUES (?, ?, DATE_SUB(NOW(), INTERVAL 45 SECOND))");
                     mysqli_stmt_bind_param($leave_stmt, "si", $ctx['matric_id'], $ctx['session_id']);
-                    psm_diag_assert(mysqli_stmt_execute($leave_stmt), 'Insert short_leave failed: ' . mysqli_error($conn));
+                    psm_diag_assert(mysqli_stmt_execute($leave_stmt), 'Insert temporary_leave failed: ' . mysqli_error($conn));
                     $leave_id = mysqli_insert_id($conn);
                     mysqli_stmt_close($leave_stmt);
 
                     // Verify open leave query returns exactly 1 open record
-                    $open_stmt = mysqli_prepare($conn, "SELECT COUNT(*) AS c FROM short_leave WHERE matric_id = ? AND session_id = ? AND return_time IS NULL");
+                    $open_stmt = mysqli_prepare($conn, "SELECT COUNT(*) AS c FROM temporary_leave WHERE matric_id = ? AND session_id = ? AND return_time IS NULL");
                     mysqli_stmt_bind_param($open_stmt, "si", $ctx['matric_id'], $ctx['session_id']);
                     mysqli_stmt_execute($open_stmt);
                     $open_cnt = intval(mysqli_fetch_assoc(mysqli_stmt_get_result($open_stmt))['c'] ?? 0);
                     mysqli_stmt_close($open_stmt);
-                    psm_diag_assert($open_cnt === 1, "Expected 1 open short leave, got {$open_cnt}");
+                    psm_diag_assert($open_cnt === 1, "Expected 1 open temporary leave, got {$open_cnt}");
 
                     // Record return and verify calculated duration >= 40s
-                    $ret_stmt = mysqli_prepare($conn, "UPDATE short_leave SET return_time = NOW(), duration = TIMESTAMPDIFF(SECOND, leave_time, NOW()) WHERE leave_id = ?");
+                    $ret_stmt = mysqli_prepare($conn, "UPDATE temporary_leave SET return_time = NOW(), duration = TIMESTAMPDIFF(SECOND, leave_time, NOW()) WHERE leave_id = ?");
                     mysqli_stmt_bind_param($ret_stmt, "i", $leave_id);
-                    psm_diag_assert(mysqli_stmt_execute($ret_stmt), 'Update short_leave return failed');
+                    psm_diag_assert(mysqli_stmt_execute($ret_stmt), 'Update temporary_leave return failed');
                     mysqli_stmt_close($ret_stmt);
 
-                    $chk = mysqli_prepare($conn, "SELECT duration, return_time FROM short_leave WHERE leave_id = ?");
+                    $chk = mysqli_prepare($conn, "SELECT duration, return_time FROM temporary_leave WHERE leave_id = ?");
                     mysqli_stmt_bind_param($chk, "i", $leave_id);
                     mysqli_stmt_execute($chk);
                     $row = mysqli_fetch_assoc(mysqli_stmt_get_result($chk));

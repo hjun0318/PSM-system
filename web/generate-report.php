@@ -35,6 +35,7 @@ if (!isset($_GET['session_id'])) {
 }
 
 $session_id = intval($_GET['session_id']);
+$selected_sem_id = isset($_GET['sem_id']) ? intval($_GET['sem_id']) : 0;
 if ($session_id <= 0) {
     ob_clean();
     header('Content-Type: application/json');
@@ -42,8 +43,8 @@ if ($session_id <= 0) {
     exit();
 }
 
-// Fast stream if up-to-date new-format report is already cached and user requested ?view=1
-if (isset($_GET['view'])) {
+// Fast stream if up-to-date new-format report is already cached and user requested ?view=1 (skip cache if explicit sem_id filter provided)
+if (isset($_GET['view']) && $selected_sem_id <= 0) {
     $existing = mysqli_query($conn, "SELECT file_path FROM report WHERE session_id = $session_id ORDER BY report_id DESC LIMIT 1");
     if ($existing && $erow = mysqli_fetch_assoc($existing)) {
         $existing_file = __DIR__ . '/' . $erow['file_path'];
@@ -58,11 +59,11 @@ if (isset($_GET['view'])) {
     }
 }
 
-$sem = psm_report_active_semester($conn);
+$sem = psm_report_resolve_semester($conn, $selected_sem_id);
 $logo_base64 = psm_report_logo_base64();
 $generated_time = date('l F d, Y, g:i:s A');
 
-$body_html = psm_render_session_report_body($conn, $session_id, $logo_base64, $sem['academic_year'], $sem['semester_no']);
+$body_html = psm_render_session_report_body($conn, $session_id, $logo_base64, $sem['academic_year'], $sem['semester_no'], $selected_sem_id);
 if ($body_html === null) {
     ob_clean();
     header('Content-Type: application/json');

@@ -409,7 +409,7 @@ def ai_harvester_loop(session_id):
     try:
         conn = mariadb.connect(user="root", password="psm", host="db", port=3306, database="psm_db")
         cursor = conn.cursor()
-        cursor.execute("SELECT c.camera_id, c.rtsp FROM camera c JOIN exam_session es ON c.exam_hall_id = es.exam_hall_id WHERE es.session_id = ? AND LOWER(c.operational_status) = 'active'", (session_id,))
+        cursor.execute("SELECT c.camera_id, c.rtsp FROM camera c JOIN hall_sitting hs ON c.exam_hall_id = hs.exam_hall_id JOIN exam_session es ON hs.sitting_id = es.sitting_id WHERE es.session_id = ? AND LOWER(c.operational_status) = 'active'", (session_id,))
         cameras = cursor.fetchall()
         conn.close()
     except Exception: cameras = []

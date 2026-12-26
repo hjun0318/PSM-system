@@ -15,7 +15,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Testing &amp; Database Reset - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
     <link rel="stylesheet" href="css/psm/psm.css">
@@ -455,7 +454,7 @@
                 title: isActivity ? 'Clean Exam Activity Slate?' : 'Clear Logs, Alerts & Reports?',
                 message: isActivity
                     ? 'Deletes all exam sessions, seats, attendance, short leaves, notifications, recognition events, reports, and generated session files. Keeps users, students, embeddings, courses, halls, and cameras.'
-                    : 'Deletes short_leave, recognition_event, notification, report rows and cleans cached PDFs/temp uploads. Keeps exam schedules and master data.',
+                    : 'Deletes temporary_leave, recognition_event, notification, report rows and cleans cached PDFs/temp uploads. Keeps exam schedules and master data.',
                 confirmText: isActivity ? 'Clean Exam Activity' : 'Clear Logs & Reports',
                 tone: isActivity ? 'danger' : 'warning'
             });

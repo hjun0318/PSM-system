@@ -2,13 +2,28 @@
     require_once "db.php";
     include "auth.php";
 
-    // --- REAL DATABASE FETCH (Filtered by 'ended' sessions) ---
+    // --- REAL DATABASE FETCH (Filtered by 'ended' sessions + optional semester) ---
+    ensure_attendance_leave_column($conn);
+
+    $all_semesters = [];
+    $sem_all_res = mysqli_query($conn, "SELECT semester_id, academic_year, semester_no FROM semester ORDER BY academic_year DESC, semester_no DESC");
+    if ($sem_all_res) {
+        while ($sr = mysqli_fetch_assoc($sem_all_res)) {
+            $all_semesters[] = $sr;
+        }
+    }
+    $selected_sem_id = isset($_GET['sem_id']) ? intval($_GET['sem_id']) : 0;
+    $sem_where = ($selected_sem_id > 0)
+        ? " AND EXISTS (SELECT 1 FROM course_section cs WHERE cs.course_code = es.course_code AND cs.semester_id = {$selected_sem_id})"
+        : "";
+
     $query = "SELECT 
                  ar.record_id, 
                  u.name, 
                  s.matric_id, 
                  es.course_code, 
                  ar.timestamp, 
+                 ar.leave_time,
                  ar.status,
                  c.course_name
               FROM attendance_record ar
@@ -16,7 +31,7 @@
               JOIN users u ON s.user_id = u.user_id
               JOIN exam_session es ON ar.session_id = es.session_id
               JOIN course c ON es.course_code = c.course_code
-              WHERE LOWER(es.status) = 'ended'
+              WHERE LOWER(es.status) = 'ended'{$sem_where}
               ORDER BY ar.timestamp DESC";
               
     $result = mysqli_query($conn, $query);
@@ -34,7 +49,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Attendance Logging - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/attendance-logging.css">
     <script src="js/sidebar.js"></script>
@@ -66,10 +80,18 @@
 
             <!-- Filters & Search Bar -->
             <div class="psm-toolbar">
-                <div class="psm-search" style="min-width: 320px; max-width: 440px; width: 100%;">
+                <div class="psm-search" style="min-width: 280px; max-width: 400px; width: 100%;">
                     <svg class="psm-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     <input type="text" id="searchInput" class="psm-input" placeholder="Search name, matric, or exam&hellip;" aria-label="Search attendance records by name, matric number or exam">
                 </div>
+                <select id="semesterFilter" class="psm-select" aria-label="Filter by semester" style="width: auto; min-width: 195px; height: 38px;" onchange="window.location.href = this.value ? ('attendance-logging.php?sem_id=' + encodeURIComponent(this.value)) : 'attendance-logging.php'">
+                    <option value="">All Semesters</option>
+                    <?php foreach ($all_semesters as $sem_opt): ?>
+                        <option value="<?= intval($sem_opt['semester_id']) ?>" <?= intval($sem_opt['semester_id']) === $selected_sem_id ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($sem_opt['academic_year']) ?> &mdash; Sem <?= htmlspecialchars($sem_opt['semester_no']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
                 <span class="psm-toolbar__spacer"></span>
                 <span class="psm-u-subtle"><?= count($records) ?> record<?= count($records) === 1 ? '' : 's' ?></span>
             </div>
@@ -84,6 +106,7 @@
                                 <th>Matric No</th>
                                 <th>Exam</th>
                                 <th>Time Entry</th>
+                                <th>Time Exit</th>
                                 <th>Status</th>
                                 <th class="psm-table__actions">Actions</th>
                             </tr>
@@ -106,6 +129,9 @@
                                             echo "-";
                                         }
                                     ?>
+                                </td>
+                                <td class="record-leave-time psm-u-nums">
+                                    <?= !empty($record['leave_time']) ? date("g:i:s A", strtotime($record['leave_time'])) : "-" ?>
                                 </td>
                                 <td>
                                     <?php if(strtolower($record['status']) == 'attend' || strtolower($record['status']) == 'present'): ?>

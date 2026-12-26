@@ -410,9 +410,9 @@
     gap: 0.75rem;
     max-width: min(380px, calc(100vw - 40px));
     padding: 0.85rem 1.1rem;
-    background: var(--psm-surface);
+    background: var(--psm-surface-solid);
     color: var(--psm-text);
-    border: 1px solid var(--psm-border);
+    border: 1px solid var(--psm-border-strong);
     border-left: 4px solid var(--psm-primary);
     border-radius: var(--psm-r-md);
     box-shadow: var(--psm-shadow-lg);
@@ -426,6 +426,16 @@
     cursor: grab;
     user-select: none;
     touch-action: none;
+}
+
+@media (max-width: 639px) {
+    .psm-notif-popup {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: none;
+        padding: 0.85rem 1rem;
+    }
 }
 
 .psm-notif-popup__icon {

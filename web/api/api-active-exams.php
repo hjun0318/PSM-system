@@ -12,12 +12,13 @@ session_write_close();
 
 $query = "
     SELECT 
-        es.session_id, es.course_code, c.course_name, eh.location, es.start_time, es.end_time, es.status
+        es.session_id, es.course_code, c.course_name, eh.location, hs.start_time, es.end_time, es.status
     FROM exam_session es
+    JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
     JOIN course c ON es.course_code = c.course_code
-    JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+    JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
     WHERE LOWER(es.status) IN ('active', 'starting')
-    ORDER BY es.start_time ASC
+    ORDER BY hs.start_time ASC
 ";
 
 $result = mysqli_query($conn, $query);
@@ -77,7 +78,7 @@ if ($result) {
             SELECT re.id, re.event_type, re.matric_id, re.name, re.seat, re.distance, re.created_at, s.user_id
             FROM recognition_event re
             LEFT JOIN student s ON re.matric_id COLLATE utf8mb4_general_ci = s.matric_id
-            WHERE re.session_id = ? AND re.event_type IN ('success', 'leave_depart', 'leave_return')
+            WHERE re.session_id = ? AND re.event_type IN ('success', 'exam_leave', 'leave_depart', 'leave_return')
             ORDER BY re.created_at DESC, re.id DESC
             LIMIT 12
         ");
@@ -95,7 +96,9 @@ if ($result) {
                 $img_url = null;
                 $cap_file = null;
                 if (is_dir($dir)) {
-                    if ($ev_type === 'leave_return' && $matric_safe !== '') {
+                    if ($ev_type === 'exam_leave' && $uid > 0 && file_exists($dir . "exam_leave_" . $uid . ".jpg")) {
+                        $cap_file = "exam_leave_" . $uid . ".jpg";
+                    } elseif ($ev_type === 'leave_return' && $matric_safe !== '') {
                         $matches = glob($dir . "return_*_" . $matric_safe . ".jpg");
                         if ($matches) {
                             usort($matches, function($a, $b) { return filemtime($b) - filemtime($a); });
@@ -123,7 +126,8 @@ if ($result) {
                 }
 
                 $desc = "Verified Entry";
-                if ($ev_type === 'leave_depart') $desc = "Short Leave Departure";
+                if ($ev_type === 'exam_leave') $desc = "Finished & Left Exam Hall";
+                elseif ($ev_type === 'leave_depart') $desc = "Short Leave Departure";
                 elseif ($ev_type === 'leave_return') $desc = "Returned from Short Leave";
                 if (!empty($re['seat']) && $re['seat'] !== '-') {
                     $desc .= " (Seat " . $re['seat'] . ")";

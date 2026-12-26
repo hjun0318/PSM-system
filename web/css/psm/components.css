@@ -659,13 +659,11 @@
   align-items: flex-start;
   gap: var(--psm-sp-3);
   padding: var(--psm-sp-3) var(--psm-sp-4);
-  background: var(--psm-surface);
-  border: 1px solid var(--psm-border);
+  background: var(--psm-surface-solid);
+  border: 1px solid var(--psm-border-strong);
   border-left: 3px solid var(--psm-primary);
   border-radius: var(--psm-r-md);
-  box-shadow: var(--psm-shadow-glass), var(--psm-inner-highlight);
-  -webkit-backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
-  backdrop-filter: blur(var(--psm-blur-panel)) saturate(var(--psm-saturate));
+  box-shadow: var(--psm-shadow-lg);
   font-size: var(--psm-fs-base);
   color: var(--psm-text);
   animation: psm-toast-in var(--psm-dur-slow) var(--psm-ease);

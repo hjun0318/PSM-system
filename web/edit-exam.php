@@ -13,8 +13,11 @@
     
     $session_id = intval($_GET['id']);
     
-    // Fetch the current exam session data
-    $fetch_query = "SELECT * FROM exam_session WHERE session_id = ?";
+    // Fetch the current exam session data joined with parent hall_sitting
+    $fetch_query = "SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, hs.is_auto_start, hs.auto_start_time
+                    FROM exam_session es
+                    JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
+                    WHERE es.session_id = ?";
     $stmt = mysqli_prepare($conn, $fetch_query);
     mysqli_stmt_bind_param($stmt, "i", $session_id);
     mysqli_stmt_execute($stmt);
@@ -49,15 +52,21 @@
         if (strtotime($start_time) >= strtotime($end_time)) {
             $error_msg = "Start time must be before the end time.";
         } else {
-            // Update the exam_session table directly with the new foreign keys
+            // Update parent hall_sitting & child exam_session
             $auto_start = !empty($_POST['auto_start_time']) ? $_POST['auto_start_time'] : null;
             $auto_end = !empty($_POST['auto_end_time']) ? $_POST['auto_end_time'] : null;
+            $sit_id = intval($exam['sitting_id']);
+
+            $upd_sit = mysqli_prepare($conn, "UPDATE hall_sitting SET exam_hall_id = ?, exam_date = ?, start_time = ?, end_time = GREATEST(end_time, CAST(? AS TIME)), auto_start_time = ? WHERE sitting_id = ?");
+            mysqli_stmt_bind_param($upd_sit, "issssi", $exam_hall_id, $exam_date, $start_time, $end_time, $auto_start, $sit_id);
+            mysqli_stmt_execute($upd_sit);
+            mysqli_stmt_close($upd_sit);
 
             $update_query = "UPDATE exam_session 
-                            SET course_code = ?, exam_date = ?, start_time = ?, end_time = ?, auto_start_time = ?, auto_end_time = ?, exam_hall_id = ?, status = ? 
+                            SET course_code = ?, end_time = ?, auto_end_time = ?, status = ? 
                             WHERE session_id = ?";
             $update_stmt = mysqli_prepare($conn, $update_query);
-            mysqli_stmt_bind_param($update_stmt, "ssssssisi", $course_code, $exam_date, $start_time, $end_time, $auto_start, $auto_end, $exam_hall_id, $status, $session_id);
+            mysqli_stmt_bind_param($update_stmt, "ssssi", $course_code, $end_time, $auto_end, $status, $session_id);
             
             if (mysqli_stmt_execute($update_stmt)) {
                 header("Location: $return_page?status=updated");
@@ -78,11 +87,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Exam Session - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
 
     <!-- Select2 CSS for Searchable Dropdowns -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="assets/vendor/select2.min.css" rel="stylesheet" />
 
     <script src="js/sidebar.js"></script>
 <link rel="stylesheet" href="css/psm/psm.css">

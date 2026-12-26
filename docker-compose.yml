@@ -1,3 +1,5 @@
+name: psmsystem_backup
+
 services:
   web:
     build:
@@ -6,7 +8,7 @@ services:
     environment:
       FLASK_PORT: ${FLASK_PORT}
     ports:
-      - "8080:80"
+      - "8888:80"
     volumes:
       - ./web:/var/www/html
       - ./shared:/app/shared # Shared folder for temp photos
@@ -17,7 +19,7 @@ services:
   db:
     image: mariadb:12.3
     ports:
-      - "3306:3306"
+      - "3307:3306"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -27,7 +29,7 @@ services:
   phpmyadmin:
     image: phpmyadmin:latest
     ports:
-      - "8081:80"
+      - "8889:80"
     environment:
       PMA_HOST: db
       PMA_PORT: 3306
@@ -44,8 +46,8 @@ services:
     environment:
       FLASK_PORT: ${FLASK_PORT}
     ports:
-      - "5000:5000"  # For FastAPI (Starting/Stopping)
-      - "${FLASK_HOST_PORT}:${FLASK_PORT}"  # For Flask (Video Streaming)
+      - "5100:5000"  # For FastAPI (Starting/Stopping)
+      - "${BACKUP_FLASK_HOST_PORT}:${FLASK_PORT}"  # For Flask (Video Streaming)
     depends_on:
       - db
     deploy:
@@ -64,7 +66,7 @@ services:
     volumes:
       - ./python:/app
     ports:
-      - "5002:5002"
+      - "5102:5002"
     depends_on:
       - db
     # Override the default Dockerfile command to run the new script instead
@@ -101,3 +103,10 @@ services:
 
 volumes:
   db_data:
+    name: psmsystem_backup_db_data
+
+networks:
+  default:
+    name: psmsystem_backup_default
+  dev-network:
+    external: true

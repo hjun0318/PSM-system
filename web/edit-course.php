@@ -31,13 +31,26 @@
         exit();
     }
 
+    // Load faculties for dropdown
+    $faculties_list = [];
+    $fac_res = mysqli_query($conn, "SELECT faculty_code, faculty_name FROM faculty ORDER BY faculty_code ASC");
+    if ($fac_res) {
+        while ($frow = mysqli_fetch_assoc($fac_res)) {
+            $faculties_list[] = $frow;
+        }
+    }
+
     // 2. Handle the update submission
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new_name = mysqli_real_escape_string($conn, trim($_POST['course_name']));
+        $faculty_code = trim($_POST['faculty_code'] ?? ($course['faculty_code'] ?? 'FSKTM'));
+        if ($faculty_code === '') {
+            $faculty_code = 'FSKTM';
+        }
         
-        $update_query = "UPDATE course SET course_name = ? WHERE course_code = ?";
+        $update_query = "UPDATE course SET course_name = ?, faculty_code = ? WHERE course_code = ?";
         $update_stmt = mysqli_prepare($conn, $update_query);
-        mysqli_stmt_bind_param($update_stmt, "ss", $new_name, $course_code);
+        mysqli_stmt_bind_param($update_stmt, "sss", $new_name, $faculty_code, $course_code);
         
         if (mysqli_stmt_execute($update_stmt)) {
             header("Location: course-management.php?status=updated");
@@ -55,7 +68,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Course - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <script src="js/sidebar.js"></script>
 <link rel="stylesheet" href="css/psm/psm.css">
@@ -106,6 +118,18 @@
                     <div class="psm-field">
                         <label class="psm-label" for="course_name">Course Name</label>
                         <input class="psm-input" type="text" id="course_name" name="course_name" required value="<?= htmlspecialchars($course['course_name']) ?>">
+                    </div>
+
+                    <div class="psm-field">
+                        <label class="psm-label" for="faculty_code">Faculty</label>
+                        <select class="psm-select" id="faculty_code" name="faculty_code" required>
+                            <option value="">Select a Faculty</option>
+                            <?php foreach ($faculties_list as $fac): ?>
+                                <option value="<?= htmlspecialchars($fac['faculty_code']) ?>" <?= (($course['faculty_code'] ?? '') === $fac['faculty_code']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($fac['faculty_code'] . ' - ' . $fac['faculty_name']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
 
                 </form>

@@ -2,23 +2,34 @@
     require_once "db.php";
     include "auth.php";
 
+    // Load faculties dynamically from faculty table
+    $faculties_list = [];
+    $fac_res = mysqli_query($conn, "SELECT faculty_code, faculty_name FROM faculty ORDER BY faculty_code ASC");
+    if ($fac_res) {
+        while ($frow = mysqli_fetch_assoc($fac_res)) {
+            $faculties_list[] = $frow;
+        }
+    }
+
     // --- HANDLE FORM SUBMISSION (UPDATE) ---
     if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['user_id'])) {
         $user_id = intval($_POST['user_id']);
-        $name = $_POST['name'];
-        $email = $_POST['email'];
-        $faculty = $_POST['faculty'];
-        $programme = $_POST['programme']; // Changed from programme_code to programme
+        $name = trim($_POST['name']);
+        $email = trim($_POST['email']);
+        $faculty_code = trim($_POST['faculty_code'] ?? $_POST['faculty'] ?? '');
+        $programme = trim($_POST['programme']);
 
         // Update Users Table
         $stmt1 = mysqli_prepare($conn, "UPDATE users SET name=?, email=? WHERE user_id=?");
         mysqli_stmt_bind_param($stmt1, "ssi", $name, $email, $user_id);
         mysqli_stmt_execute($stmt1);
+        mysqli_stmt_close($stmt1);
 
         // Update Student Table
-        $stmt2 = mysqli_prepare($conn, "UPDATE student SET faculty=?, programme=? WHERE user_id=?");
-        mysqli_stmt_bind_param($stmt2, "ssi", $faculty, $programme, $user_id);
+        $stmt2 = mysqli_prepare($conn, "UPDATE student SET faculty_code=?, programme=? WHERE user_id=?");
+        mysqli_stmt_bind_param($stmt2, "ssi", $faculty_code, $programme, $user_id);
         mysqli_stmt_execute($stmt2);
+        mysqli_stmt_close($stmt2);
 
         header("Location: student-management.php?status=updated");
         exit();
@@ -26,8 +37,10 @@
 
     // --- FETCH CURRENT DATA FOR THE FORM ---
     $user_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
-    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.faculty, s.programme as programme
-              FROM users u JOIN student s ON u.user_id = s.user_id 
+    $query = "SELECT u.user_id, u.name, u.email, s.matric_id, s.faculty_code, f.faculty_name, s.programme as programme
+              FROM users u
+              JOIN student s ON u.user_id = s.user_id
+              LEFT JOIN faculty f ON s.faculty_code = f.faculty_code
               WHERE u.user_id = ?";
               
     $stmt = mysqli_prepare($conn, $query);
@@ -45,8 +58,8 @@
 <head>
     <script src="js/psm/theme.js"></script>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Student - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/face-registration.css">
     
@@ -99,15 +112,13 @@
 
                     <div class="psm-field">
                         <label class="psm-label" for="facultySelect">Faculty</label>
-                        <select class="psm-select" name="faculty" id="facultySelect" required>
+                        <select class="psm-select" name="faculty_code" id="facultySelect" required>
                             <option value="">Select a Faculty</option>
-                            <option value="FKAAB" <?= $student['faculty'] == 'FKAAB' ? 'selected' : '' ?>>FKAAB</option>
-                            <option value="FKEE" <?= $student['faculty'] == 'FKEE' ? 'selected' : '' ?>>FKEE</option>
-                            <option value="FKMP" <?= $student['faculty'] == 'FKMP' ? 'selected' : '' ?>>FKMP</option>
-                            <option value="FPTV" <?= $student['faculty'] == 'FPTV' ? 'selected' : '' ?>>FPTV</option>
-                            <option value="FPTP" <?= $student['faculty'] == 'FPTP' ? 'selected' : '' ?>>FPTP</option>
-                            <option value="FAST" <?= $student['faculty'] == 'FAST' ? 'selected' : '' ?>>FAST</option>
-                            <option value="FSKTM" <?= $student['faculty'] == 'FSKTM' ? 'selected' : '' ?>>FSKTM</option>
+                            <?php foreach ($faculties_list as $fac): ?>
+                                <option value="<?= htmlspecialchars($fac['faculty_code']) ?>" <?= ($student['faculty_code'] === $fac['faculty_code']) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($fac['faculty_code'] . ' - ' . $fac['faculty_name']) ?>
+                                </option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
 
@@ -141,23 +152,41 @@
 
         const facultySelect = document.getElementById('facultySelect');
         const programmeSelect = document.getElementById('programmeSelect');
+        const initialProgramme = <?= json_encode($student['programme']) ?>;
 
-        // Note: We don't trigger this on load because PHP already populates the student's existing programme.
-        // It only overwrites the dropdown if the admin changes the faculty.
-        facultySelect.addEventListener('change', function() {
-            const selectedFaculty = this.value;
+        function populateProgrammes(selectedFaculty, preserveProgramme) {
             programmeSelect.innerHTML = '<option value="">Select a Programme</option>';
-            
+            let matched = false;
+
             if (selectedFaculty && programmeMap[selectedFaculty]) {
                 programmeMap[selectedFaculty].forEach(function(programme) {
                     const option = document.createElement('option');
                     option.value = programme;
                     option.textContent = programme;
+                    if (preserveProgramme && programme === preserveProgramme) {
+                        option.selected = true;
+                        matched = true;
+                    }
                     programmeSelect.appendChild(option);
                 });
-            } else {
+            }
+            if (preserveProgramme && !matched) {
+                const option = document.createElement('option');
+                option.value = preserveProgramme;
+                option.textContent = preserveProgramme;
+                option.selected = true;
+                programmeSelect.appendChild(option);
+            }
+            if (!selectedFaculty && !preserveProgramme) {
                 programmeSelect.innerHTML = '<option value="">Please select a faculty first</option>';
             }
+        }
+
+        // Populate all programmes for the student's current faculty on load while preserving selection
+        populateProgrammes(facultySelect.value, initialProgramme);
+
+        facultySelect.addEventListener('change', function() {
+            populateProgrammes(this.value, '');
         });
     </script>
 <script src="js/psm/ui.js"></script>

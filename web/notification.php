@@ -4,7 +4,7 @@
 
     $user_id = isset($_SESSION['user_id']) ? $_SESSION['user_id'] : 0;
 
-    $query = "SELECT * FROM notification WHERE user_id = ? ORDER BY created_at DESC";
+    $query = "SELECT * FROM notification WHERE user_id = ? ORDER BY notification_id DESC";
     $stmt = mysqli_prepare($conn, $query);
     mysqli_stmt_bind_param($stmt, "i", $user_id);
     mysqli_stmt_execute($stmt);
@@ -17,7 +17,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notifications - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/psm/psm.css">
 </head>

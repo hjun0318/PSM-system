@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: db:3306
--- Generation Time: Nov 23, 2026 at 06:44 AM
+-- Generation Time: Dec 06, 2026 at 08:59 AM
 -- Server version: 12.3.3-MariaDB-ubu2404
 -- PHP Version: 8.3.33
 
@@ -24,6 +24,24 @@ SET time_zone = "+00:00";
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `alert_device`
+--
+
+CREATE TABLE `alert_device` (
+  `device_id` int(11) NOT NULL,
+  `device_name` varchar(100) NOT NULL,
+  `exam_hall_id` int(11) DEFAULT NULL,
+  `ip_address` varchar(64) DEFAULT NULL,
+  `port` int(11) NOT NULL DEFAULT 80,
+  `api_token` varchar(64) NOT NULL,
+  `operational_status` varchar(20) NOT NULL DEFAULT 'offline',
+  `is_muted` tinyint(1) NOT NULL DEFAULT 0,
+  `last_seen` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `attendance_record`
 --
 
@@ -32,6 +50,7 @@ CREATE TABLE `attendance_record` (
   `session_id` int(11) NOT NULL,
   `matric_id` varchar(50) NOT NULL,
   `timestamp` datetime DEFAULT NULL,
+  `leave_time` datetime DEFAULT NULL,
   `status` varchar(50) NOT NULL,
   `recognition_event` varchar(255) DEFAULT NULL,
   `manual_tick_by_user_id` int(11) DEFAULT NULL
@@ -47,7 +66,10 @@ CREATE TABLE `camera` (
   `camera_id` int(11) NOT NULL,
   `exam_hall_id` int(11) DEFAULT NULL,
   `rtsp` varchar(100) NOT NULL,
-  `operational_status` varchar(50) NOT NULL
+  `source_type` varchar(20) NOT NULL DEFAULT 'rtsp',
+  `operational_status` varchar(50) NOT NULL,
+  `last_seen` datetime DEFAULT NULL,
+  `type` varchar(30) NOT NULL DEFAULT 'attendance'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -58,7 +80,8 @@ CREATE TABLE `camera` (
 
 CREATE TABLE `course` (
   `course_code` varchar(100) NOT NULL,
-  `course_name` varchar(150) NOT NULL
+  `course_name` varchar(150) NOT NULL,
+  `faculty_code` varchar(50) DEFAULT 'FSKTM'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -85,7 +108,8 @@ CREATE TABLE `exam_hall` (
   `location` varchar(50) NOT NULL,
   `capacity` int(11) NOT NULL DEFAULT 0,
   `layout_rows` int(11) NOT NULL DEFAULT 10,
-  `layout_cols` int(11) NOT NULL DEFAULT 15
+  `layout_cols` int(11) NOT NULL DEFAULT 15,
+  `layout_grid` longtext DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -111,16 +135,12 @@ CREATE TABLE `exam_seat` (
 
 CREATE TABLE `exam_session` (
   `session_id` int(11) NOT NULL,
+  `sitting_id` int(11) NOT NULL,
   `course_code` varchar(100) NOT NULL,
-  `exam_date` date NOT NULL,
-  `start_time` time NOT NULL,
   `end_time` time NOT NULL,
-  `auto_start_time` time DEFAULT NULL,
   `auto_end_time` time DEFAULT NULL,
-  `exam_hall_id` int(11) NOT NULL,
-  `status` varchar(50) NOT NULL,
-  `is_auto_start` tinyint(1) NOT NULL DEFAULT 0,
-  `is_auto_end` tinyint(1) NOT NULL
+  `status` varchar(50) NOT NULL DEFAULT 'Scheduled',
+  `is_auto_end` tinyint(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -134,6 +154,33 @@ CREATE TABLE `facial_embedding` (
   `user_id` varchar(50) NOT NULL,
   `face_embedding` vector(512) NOT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `faculty`
+--
+
+CREATE TABLE `faculty` (
+  `faculty_code` varchar(50) NOT NULL,
+  `faculty_name` varchar(150) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `hall_sitting`
+--
+
+CREATE TABLE `hall_sitting` (
+  `sitting_id` int(11) NOT NULL,
+  `exam_hall_id` int(11) NOT NULL,
+  `exam_date` date NOT NULL,
+  `start_time` time NOT NULL,
+  `end_time` time NOT NULL,
+  `auto_start_time` time DEFAULT NULL,
+  `is_auto_start` tinyint(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -188,7 +235,8 @@ CREATE TABLE `recognition_event` (
 CREATE TABLE `registered_course` (
   `registered_course_id` int(11) NOT NULL,
   `matric_id` varchar(50) NOT NULL,
-  `course_code` varchar(20) NOT NULL
+  `course_code` varchar(20) NOT NULL,
+  `section_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -232,30 +280,30 @@ CREATE TABLE `session_invigilator` (
 -- --------------------------------------------------------
 
 --
--- Table structure for table `short_leave`
---
-
-CREATE TABLE `short_leave` (
-  `leave_id` int(11) NOT NULL,
-  `session_id` int(11) NOT NULL,
-  `matric_id` varchar(50) NOT NULL,
-  `leave_time` datetime NOT NULL,
-  `return_time` datetime DEFAULT NULL,
-  `duration` int(11) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `student`
 --
 
 CREATE TABLE `student` (
   `matric_id` varchar(50) NOT NULL,
   `has_face` tinyint(1) NOT NULL,
-  `faculty` varchar(50) NOT NULL,
+  `faculty_code` varchar(50) NOT NULL,
   `programme` varchar(110) NOT NULL,
   `user_id` int(11) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `temporary_leave`
+--
+
+CREATE TABLE `temporary_leave` (
+  `leave_id` int(11) NOT NULL,
+  `session_id` int(11) NOT NULL,
+  `matric_id` varchar(50) NOT NULL,
+  `leave_time` datetime NOT NULL,
+  `return_time` datetime DEFAULT NULL,
+  `duration` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -277,6 +325,13 @@ CREATE TABLE `users` (
 --
 
 --
+-- Indexes for table `alert_device`
+--
+ALTER TABLE `alert_device`
+  ADD PRIMARY KEY (`device_id`),
+  ADD KEY `idx_alert_device_hall` (`exam_hall_id`);
+
+--
 -- Indexes for table `attendance_record`
 --
 ALTER TABLE `attendance_record`
@@ -295,7 +350,8 @@ ALTER TABLE `camera`
 -- Indexes for table `course`
 --
 ALTER TABLE `course`
-  ADD PRIMARY KEY (`course_code`);
+  ADD PRIMARY KEY (`course_code`),
+  ADD KEY `fk_course_faculty` (`faculty_code`);
 
 --
 -- Indexes for table `course_section`
@@ -325,13 +381,26 @@ ALTER TABLE `exam_seat`
 ALTER TABLE `exam_session`
   ADD PRIMARY KEY (`session_id`),
   ADD KEY `program_code` (`course_code`),
-  ADD KEY `fk_session_hall` (`exam_hall_id`);
+  ADD KEY `fk_session_sitting` (`sitting_id`);
 
 --
 -- Indexes for table `facial_embedding`
 --
 ALTER TABLE `facial_embedding`
   ADD PRIMARY KEY (`embedding_id`);
+
+--
+-- Indexes for table `faculty`
+--
+ALTER TABLE `faculty`
+  ADD PRIMARY KEY (`faculty_code`);
+
+--
+-- Indexes for table `hall_sitting`
+--
+ALTER TABLE `hall_sitting`
+  ADD PRIMARY KEY (`sitting_id`),
+  ADD KEY `idx_sitting_hall_date` (`exam_hall_id`,`exam_date`);
 
 --
 -- Indexes for table `invigilator`
@@ -356,7 +425,8 @@ ALTER TABLE `recognition_event`
 -- Indexes for table `registered_course`
 --
 ALTER TABLE `registered_course`
-  ADD PRIMARY KEY (`registered_course_id`);
+  ADD PRIMARY KEY (`registered_course_id`),
+  ADD KEY `fk_registered_course_section` (`section_id`);
 
 --
 -- Indexes for table `report`
@@ -379,18 +449,19 @@ ALTER TABLE `session_invigilator`
   ADD KEY `session_id` (`session_id`);
 
 --
--- Indexes for table `short_leave`
---
-ALTER TABLE `short_leave`
-  ADD PRIMARY KEY (`leave_id`),
-  ADD KEY `session_id` (`session_id`),
-  ADD KEY `matric_id` (`matric_id`);
-
---
 -- Indexes for table `student`
 --
 ALTER TABLE `student`
-  ADD PRIMARY KEY (`matric_id`);
+  ADD PRIMARY KEY (`matric_id`),
+  ADD KEY `fk_student_faculty` (`faculty_code`);
+
+--
+-- Indexes for table `temporary_leave`
+--
+ALTER TABLE `temporary_leave`
+  ADD PRIMARY KEY (`leave_id`),
+  ADD KEY `session_id` (`session_id`),
+  ADD KEY `matric_id` (`matric_id`);
 
 --
 -- Indexes for table `users`
@@ -401,6 +472,12 @@ ALTER TABLE `users`
 --
 -- AUTO_INCREMENT for dumped tables
 --
+
+--
+-- AUTO_INCREMENT for table `alert_device`
+--
+ALTER TABLE `alert_device`
+  MODIFY `device_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `attendance_record`
@@ -445,6 +522,12 @@ ALTER TABLE `facial_embedding`
   MODIFY `embedding_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `hall_sitting`
+--
+ALTER TABLE `hall_sitting`
+  MODIFY `sitting_id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `notification`
 --
 ALTER TABLE `notification`
@@ -481,9 +564,9 @@ ALTER TABLE `session_invigilator`
   MODIFY `session_invigilator_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
--- AUTO_INCREMENT for table `short_leave`
+-- AUTO_INCREMENT for table `temporary_leave`
 --
-ALTER TABLE `short_leave`
+ALTER TABLE `temporary_leave`
   MODIFY `leave_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
@@ -497,38 +580,10 @@ ALTER TABLE `users`
 --
 
 --
--- Constraints for table `attendance_record`
---
-ALTER TABLE `attendance_record`
-  ADD CONSTRAINT `attendance_record_ibfk_1` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`),
-  ADD CONSTRAINT `attendance_record_ibfk_2` FOREIGN KEY (`matric_id`) REFERENCES `student` (`matric_id`);
-
---
--- Constraints for table `camera`
---
-ALTER TABLE `camera`
-  ADD CONSTRAINT `fk_camera_hall` FOREIGN KEY (`exam_hall_id`) REFERENCES `exam_hall` (`exam_hall_id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
--- Constraints for table `course_section`
---
-ALTER TABLE `course_section`
-  ADD CONSTRAINT `1` FOREIGN KEY (`course_code`) REFERENCES `course` (`course_code`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `2` FOREIGN KEY (`semester_id`) REFERENCES `semester` (`semester_id`) ON DELETE CASCADE;
-
---
--- Constraints for table `exam_seat`
---
-ALTER TABLE `exam_seat`
-  ADD CONSTRAINT `fk_seat_session` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_seat_student` FOREIGN KEY (`matric_id`) REFERENCES `student` (`matric_id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
 -- Constraints for table `exam_session`
 --
 ALTER TABLE `exam_session`
-  ADD CONSTRAINT `exam_session_ibfk_1` FOREIGN KEY (`course_code`) REFERENCES `course` (`course_code`),
-  ADD CONSTRAINT `fk_session_hall` FOREIGN KEY (`exam_hall_id`) REFERENCES `exam_hall` (`exam_hall_id`) ON DELETE CASCADE ON UPDATE CASCADE;
+  ADD CONSTRAINT `fk_session_sitting` FOREIGN KEY (`sitting_id`) REFERENCES `hall_sitting` (`sitting_id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `invigilator`
@@ -537,18 +592,10 @@ ALTER TABLE `invigilator`
   ADD CONSTRAINT `1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE;
 
 --
--- Constraints for table `session_invigilator`
+-- Constraints for table `registered_course`
 --
-ALTER TABLE `session_invigilator`
-  ADD CONSTRAINT `1` FOREIGN KEY (`invigilator_id`) REFERENCES `invigilator` (`invigilator_id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `2` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`) ON DELETE CASCADE;
-
---
--- Constraints for table `short_leave`
---
-ALTER TABLE `short_leave`
-  ADD CONSTRAINT `short_leave_ibfk_1` FOREIGN KEY (`session_id`) REFERENCES `exam_session` (`session_id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `short_leave_ibfk_2` FOREIGN KEY (`matric_id`) REFERENCES `student` (`matric_id`) ON DELETE CASCADE;
+ALTER TABLE `registered_course`
+  ADD CONSTRAINT `fk_registered_course_section` FOREIGN KEY (`section_id`) REFERENCES `course_section` (`section_id`) ON DELETE SET NULL ON UPDATE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

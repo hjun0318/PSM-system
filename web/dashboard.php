@@ -2,43 +2,132 @@
     require_once "db.php";
     include "auth.php";
     
-    // --- INITIAL FETCH FOR TIER 1 KPIs & TIER 3 TABLES ---
-    
-    // 1. Exams Today
-    $exams_today_query = "SELECT COUNT(*) as c FROM exam_session WHERE exam_date = CURDATE()";
-    $exams_today = mysqli_fetch_assoc(mysqli_query($conn,$exams_today_query))['c'];
+    // --- INITIAL FETCH FOR TIER 1 KPIs, HARDWARE HEALTH & TIER 3 TABLES ---
+    ensure_camera_source_type_column($conn);
+    $user_role_lower = strtolower(trim($_SESSION['role'] ?? ''));
+    $is_admin_user = in_array($user_role_lower, ['admin', 'administrator'], true);
+    $camera_page_url = $is_admin_user ? 'camera-management.php' : 'invigilator-camera-status.php';
 
-    // 2. Offline Cameras
-    $offline_cams_query = "SELECT COUNT(*) as c FROM camera WHERE LOWER(operational_status) = 'offline'";
-    $offline_cams = mysqli_fetch_assoc(mysqli_query($conn,$offline_cams_query))['c'];
+    // 0. Active Semester Context
+    $active_sem_row = mysqli_fetch_assoc(mysqli_query($conn, "SELECT academic_year, semester_no FROM semester ORDER BY academic_year DESC, semester_no DESC LIMIT 1"));
+    $active_sem_label = $active_sem_row ? ($active_sem_row['academic_year'] . ' — Semester ' . $active_sem_row['semester_no']) : 'No Active Semester';
 
-    // 3. Pending Face Registrations
-    $pending_reg_query = "SELECT COUNT(*) as c FROM student WHERE has_face = 0";
-    $pending_reg = mysqli_fetch_assoc(mysqli_query($conn,$pending_reg_query))['c'];
+    // 1. Exams Today & Scheduled Next 7 Days
+    $exams_today = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM exam_session es JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id WHERE hs.exam_date = CURDATE()"))['c'] ?? 0);
+    $exams_week = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM exam_session es JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id WHERE hs.exam_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)"))['c'] ?? 0);
+
+    // 2. Cameras Online / Total & Per-Hall Health
+    $total_cams = 0;
+    $online_cams = 0;
+    $offline_cams = 0;
+    $camera_list = [];
+    $cam_all_q = mysqli_query($conn, "
+        SELECT c.camera_id, c.type, COALESCE(c.source_type, 'rtsp') AS source_type, c.rtsp, c.operational_status,
+               TIMESTAMPDIFF(SECOND, c.last_seen, NOW()) AS age_sec, COALESCE(eh.location, 'Unassigned') AS hall_name
+        FROM camera c
+        LEFT JOIN exam_hall eh ON c.exam_hall_id = eh.exam_hall_id
+        ORDER BY eh.location ASC, c.camera_id ASC
+    ");
+    if ($cam_all_q) {
+        while ($c_r = mysqli_fetch_assoc($cam_all_q)) {
+            $cid = intval($c_r['camera_id']);
+            $is_hw = (strtolower($c_r['source_type']) === 'hardware' || stripos(trim($c_r['rtsp'] ?? ''), 'hardware://') === 0);
+            $is_on = (strtolower(trim($c_r['operational_status'] ?? '')) === 'active');
+            if ($is_hw) {
+                $hb_f = "/tmp/psm_hw_cam_hb_{$cid}";
+                $hb_ok = is_file($hb_f) && ((time() - @filemtime($hb_f)) <= 15);
+                $age = ($c_r['age_sec'] !== null) ? intval($c_r['age_sec']) : 999999;
+                $is_on = ($hb_ok || ($is_on && $age <= 15));
+            }
+            if (is_file("/tmp/psm_demo_cam_{$cid}")) {
+                $is_on = true;
+            }
+            $c_r['is_online'] = $is_on;
+            $c_r['is_hw'] = $is_hw;
+            $camera_list[] = $c_r;
+            $total_cams++;
+            if ($is_on) $online_cams++; else $offline_cams++;
+        }
+    }
+
+    // 2.5 Hall Alert Devices (ESP32 Buzzers)
+    $total_buzzers = 0;
+    $online_buzzers = 0;
+    $buzzer_list = [];
+    $ad_tbl = @mysqli_query($conn, "SHOW TABLES LIKE 'alert_device'");
+    if ($ad_tbl && mysqli_num_rows($ad_tbl) > 0) {
+        $ad_q = mysqli_query($conn, "
+            SELECT ad.device_id, ad.device_name, ad.operational_status, ad.is_muted, ad.last_seen,
+                   COALESCE(eh.location, 'Unassigned') AS hall_name
+            FROM alert_device ad
+            LEFT JOIN exam_hall eh ON ad.exam_hall_id = eh.exam_hall_id
+            ORDER BY eh.location ASC, ad.device_id ASC
+        ");
+        if ($ad_q) {
+            while ($ad = mysqli_fetch_assoc($ad_q)) {
+                $is_fresh = (!empty($ad['last_seen']) && strtotime($ad['last_seen']) >= time() - 75);
+                $ad['is_online'] = (strtolower($ad['operational_status'] ?? '') === 'active' && $is_fresh);
+                $total_buzzers++;
+                if ($ad['is_online']) $online_buzzers++;
+                $buzzer_list[] = $ad;
+            }
+        }
+    }
+
+    // 3. Student Face Registration Progress & Overall Historical Attendance Rate
+    $total_students_db = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM student"))['c'] ?? 0);
+    $pending_reg = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM student WHERE has_face = 0"))['c'] ?? 0);
+    $registered_faces = max(0, $total_students_db - $pending_reg);
+    $face_reg_pct = $total_students_db > 0 ? round(($registered_faces / $total_students_db) * 100) : 0;
+
+    $total_courses_db = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM course"))['c'] ?? 0);
+    $total_halls_db = intval(mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as c FROM exam_hall"))['c'] ?? 0);
+
+    $overall_attn_row = mysqli_fetch_assoc(mysqli_query($conn, "
+        SELECT COUNT(*) AS tot,
+               SUM(CASE WHEN LOWER(ar.status) IN ('attend', 'present') THEN 1 ELSE 0 END) AS pres
+        FROM attendance_record ar
+        JOIN exam_session es ON ar.session_id = es.session_id
+        WHERE LOWER(es.status) IN ('ended', 'completed')
+    "));
+    $overall_attn_tot = intval($overall_attn_row['tot'] ?? 0);
+    $overall_attn_pres = intval($overall_attn_row['pres'] ?? 0);
+    $overall_attn_rate = $overall_attn_tot > 0 ? round(($overall_attn_pres / $overall_attn_tot) * 100) : 0;
 
     // 4. Upcoming Sessions (Next 7 Days)
     $upcoming_query = "
-        SELECT es.*, c.course_name, eh.location 
+        SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, hs.is_auto_start, hs.auto_start_time,
+               c.course_name, eh.location,
+               (SELECT COUNT(*) FROM registered_course rc WHERE rc.course_code = es.course_code) AS enrolled_cnt
         FROM exam_session es 
+        JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
         JOIN course c ON es.course_code = c.course_code 
-        JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id 
-        WHERE es.exam_date >= CURDATE() AND LOWER(es.status) IN ('off', 'scheduled', 'upcoming') 
-        ORDER BY es.exam_date ASC, es.start_time ASC LIMIT 5
+        JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id 
+        WHERE hs.exam_date >= CURDATE() AND LOWER(es.status) IN ('off', 'scheduled', 'upcoming') 
+        ORDER BY hs.exam_date ASC, hs.start_time ASC LIMIT 6
     ";
     $upcoming_result = mysqli_query($conn,$upcoming_query);
 
-    // 5. Recently Completed Sessions
+    // 5. Recently Completed Sessions (store in array so we can render both Trend Chart & Table)
     $completed_query = "
-        SELECT es.*, c.course_name, eh.location,
+        SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, c.course_name, eh.location,
             (SELECT COUNT(*) FROM attendance_record WHERE session_id = es.session_id) as total_students,
             (SELECT COUNT(*) FROM attendance_record WHERE session_id = es.session_id AND LOWER(status) IN ('attend', 'present')) as present_students
         FROM exam_session es 
+        JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
         JOIN course c ON es.course_code = c.course_code 
-        JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+        JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
         WHERE LOWER(es.status) = 'ended' 
-        ORDER BY es.exam_date DESC, es.start_time DESC LIMIT 5
+        ORDER BY hs.exam_date DESC, hs.start_time DESC LIMIT 6
     ";
     $completed_result = mysqli_query($conn,$completed_query);
+    $completed_sessions = [];
+    if ($completed_result) {
+        while ($er = mysqli_fetch_assoc($completed_result)) {
+            $er['rate'] = ($er['total_students'] > 0) ? round(($er['present_students'] / $er['total_students']) * 100) : 0;
+            $completed_sessions[] = $er;
+        }
+    }
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -47,27 +136,183 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/dashboard.css">
     <script src="js/sidebar.js"></script>
     <style>
+        /* Welcome Banner & Quick Actions */
+        .dash-hero {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+            padding: 1.1rem 1.35rem;
+            background: var(--psm-surface);
+            border: 1px solid var(--psm-border);
+            border-radius: 0.9rem;
+        }
+        .dash-hero__title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--psm-text);
+            margin: 0 0 0.25rem 0;
+        }
+        .dash-hero__sub {
+            font-size: 0.84rem;
+            color: var(--psm-text-muted);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .quick-actions-bar {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .quick-action-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.48rem 0.9rem;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-decoration: none;
+            background: var(--psm-surface-2);
+            color: var(--psm-text);
+            border: 1px solid var(--psm-border-strong);
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+        .quick-action-pill:hover {
+            border-color: var(--psm-primary);
+            color: var(--psm-primary);
+            background: var(--psm-primary-soft);
+        }
+        .quick-action-pill--primary {
+            background: var(--psm-primary);
+            color: #ffffff;
+            border-color: var(--psm-primary);
+        }
+        .quick-action-pill--primary:hover {
+            background: var(--psm-primary-hover);
+            color: #ffffff;
+        }
+
         /* TIER 1: KPI Row */
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 1.5rem;
-            margin-bottom: 2rem;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
         }
-        
+        .stat-sub {
+            font-size: 0.76rem;
+            color: var(--psm-text-muted);
+            margin-top: 0.25rem;
+        }
+        .mini-bar-track {
+            width: 100%;
+            height: 6px;
+            background: var(--psm-surface-3);
+            border-radius: 9999px;
+            overflow: hidden;
+            margin-top: 0.45rem;
+        }
+        .mini-bar-fill {
+            height: 100%;
+            border-radius: 9999px;
+            background: var(--psm-primary);
+        }
+
+        /* Insights & Hardware Row */
+        .dash-insights-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+        .trend-row {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            padding: 0.55rem 0;
+            border-bottom: 1px solid var(--psm-surface-3);
+        }
+        .trend-row:last-child { border-bottom: none; }
+        .trend-row__top {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 0.5rem;
+            font-size: 0.84rem;
+        }
+        .hw-chip-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 0.6rem;
+        }
+        .hw-chip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 0.6rem;
+            border: 1px solid var(--psm-border);
+            background: var(--psm-surface-2);
+            font-size: 0.8rem;
+        }
+        .hw-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
         /* TIER 2: Split View */
         .live-ops-grid {
             display: grid;
             grid-template-columns: 2fr 1fr;
-            gap: 1.5rem;
-            margin-bottom: 2rem;
+            gap: 1.25rem;
+            margin-bottom: 1.5rem;
         }
-        @media (max-width: 1024px) { .live-ops-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 1024px) {
+            .live-ops-grid,
+            .dash-insights-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 640px) {
+            .dash-hero {
+                padding: 0.9rem 1rem;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .dash-hero__title { font-size: 1.05rem; }
+            .quick-actions-bar {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 0.2rem;
+            }
+            .stats-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.7rem;
+                margin-bottom: 1.15rem;
+            }
+            .stat-card { padding: 0.85rem !important; }
+            .stat-card h3 { font-size: 0.75rem !important; }
+            .stat-number { font-size: 1.35rem !important; }
+            .card { padding: 1rem !important; }
+            .hw-chip-grid { grid-template-columns: 1fr; }
+            .dashboard-table th, .dashboard-table td {
+                padding: 0.55rem 0.5rem !important;
+                font-size: 0.78rem !important;
+            }
+        }
 
         /* Progress Bar */
         .progress-wrapper { margin: 1.5rem 0; }
@@ -190,40 +435,72 @@
                 </div>
             <?php endif; ?>
 
-            <!-- TIER 1: Real-Time KPI Row -->
+            <!-- Context Hero & Quick Actions -->
+            <div class="dash-hero">
+                <div>
+                    <h1 class="dash-hero__title">Welcome back, <?= htmlspecialchars($_SESSION['name'] ?? 'User') ?></h1>
+                    <div class="dash-hero__sub">
+                        <span class="psm-badge psm-badge--brand"><?= htmlspecialchars($active_sem_label) ?></span>
+                        <span><?= date('l, j F Y') ?></span>
+                        <span>&bull; <?= $total_courses_db ?> Courses &bull; <?= $total_halls_db ?> Exam Halls</span>
+                    </div>
+                </div>
+                <div class="quick-actions-bar">
+                    <?php if ($is_admin_user): ?>
+                        <a href="exam-scheduling.php" class="quick-action-pill quick-action-pill--primary">+ Schedule Exam</a>
+                    <?php endif; ?>
+                    <a href="exam-session-management.php" class="quick-action-pill">Exam Sessions</a>
+                    <a href="report.php" class="quick-action-pill">Reports</a>
+                    <a href="<?= $camera_page_url ?>" class="quick-action-pill">Cameras</a>
+                    <?php if ($is_admin_user): ?>
+                        <a href="alert-device-management.php" class="quick-action-pill">Alert Devices</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- TIER 1: Real-Time & System KPI Row -->
             <div class="stats-grid">
                 <div class="card stat-card">
                     <h3>Active Exams</h3>
                     <p class="stat-number" id="stat-active" style="color: var(--psm-primary);">0</p>
+                    <div class="stat-sub">Live monitoring now</div>
                 </div>
                 <div class="card stat-card">
                     <h3>Exams Today</h3>
                     <p class="stat-number"><?= htmlspecialchars($exams_today) ?></p>
+                    <div class="stat-sub"><?= $exams_week ?> in next 7 days</div>
                 </div>
                 <div class="card stat-card">
-                    <h3>Live Attendance Rate</h3>
-                    <p class="stat-number" id="stat-rate" style="color: var(--psm-success);">0%</p>
+                    <h3 id="stat-rate-label">Attendance Rate</h3>
+                    <p class="stat-number" id="stat-rate" data-overall="<?= $overall_attn_rate ?>" style="color: var(--psm-success);"><?= $overall_attn_rate ?>%</p>
+                    <div class="stat-sub" id="stat-rate-sub"><?= $overall_attn_pres ?>/<?= $overall_attn_tot ?> historical</div>
                 </div>
                 <div class="card stat-card">
-                    <h3>Active Security Alerts</h3>
+                    <h3>Security Alerts</h3>
                     <p class="stat-number" id="stat-alerts" style="color: var(--psm-danger);">0</p>
+                    <div class="stat-sub">Active unresolved</div>
                 </div>
                 <div class="card stat-card">
-                    <h3>Offline Cameras</h3>
-                    <p class="stat-number" style="color: <?= $offline_cams > 0 ? '#f59e0b' : 'inherit' ?>;"><?= htmlspecialchars($offline_cams) ?></p>
+                    <h3>Hall Cameras</h3>
+                    <p class="stat-number" style="color: <?= $offline_cams > 0 ? '#f59e0b' : 'var(--psm-success)' ?>;"><?= $online_cams ?>/<?= $total_cams ?></p>
+                    <div class="stat-sub"><?= $offline_cams > 0 ? ($offline_cams . ' offline') : 'All online' ?></div>
                 </div>
-                
-                <?php if (isset($_SESSION['role']) && (strtolower($_SESSION['role']) == 'administrator' || strtolower($_SESSION['role']) == 'admin')): ?>
-                <div class="card stat-card" style="border: 1px dashed var(--psm-primary-soft); background: var(--psm-primary-soft); display: flex; flex-direction: column; justify-content: center;">
-                    <h3>Pending Registrations</h3>
-                    <p class="stat-number" style="color: var(--psm-primary-soft-text); margin-bottom: 0.25rem;"><?= htmlspecialchars($pending_reg) ?></p>
-                    <?php if ($pending_reg > 0): ?>
-                        <a href="send-reminders.php" onclick="return PSM.ask(event,{title:'Send reminder blast?',message:'Blast a reminder to all unregistered students?',confirmText:'Send blast',tone:'danger',href:this.href})" style="font-size: 0.75rem; color: var(--psm-primary); font-weight: 600; text-decoration: none;">Send Reminder Blast &rarr;</a>
-                    <?php else: ?>
-                        <span style="font-size: 0.75rem; color: var(--psm-text-muted);">All students registered</span>
-                    <?php endif; ?>
+                <div class="card stat-card">
+                    <h3>Hall Buzzers</h3>
+                    <p class="stat-number" style="color: <?= ($total_buzzers > 0 && $online_buzzers === 0) ? '#f59e0b' : 'var(--psm-primary)' ?>;"><?= $online_buzzers ?>/<?= $total_buzzers ?></p>
+                    <div class="stat-sub"><?= $total_buzzers > 0 ? ($online_buzzers . ' ESP32 online') : 'None configured' ?></div>
                 </div>
-                <?php endif; ?>
+                <div class="card stat-card" style="<?= $is_admin_user ? 'border: 1px dashed var(--psm-primary-ring); background: var(--psm-primary-soft);' : '' ?>">
+                    <h3>Face Registered</h3>
+                    <p class="stat-number" style="color: var(--psm-primary-soft-text);"><?= $face_reg_pct ?>%</p>
+                    <div class="mini-bar-track"><div class="mini-bar-fill" style="width: <?= $face_reg_pct ?>%;"></div></div>
+                    <div class="stat-sub">
+                        <?= $registered_faces ?>/<?= $total_students_db ?> students
+                        <?php if ($is_admin_user && $pending_reg > 0): ?>
+                            &bull; <a href="send-reminders.php" onclick="return PSM.ask(event,{title:'Send reminder blast?',message:'Blast a reminder to all <?= $pending_reg ?> unregistered student(s)?',confirmText:'Send blast',tone:'danger',href:this.href})" style="color: var(--psm-primary); font-weight: 600; text-decoration: none;">Remind (<?= $pending_reg ?>) &rarr;</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
             </div>
 
             <!-- TIER 2: Live Operations Split View -->
@@ -251,6 +528,67 @@
                     
                     <div class="feed-container" id="global-feed-container">
                         <div style="color: var(--text-muted); font-size: 0.85rem; padding: 1rem; text-align: center;">Waiting for incoming data...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TIER 2.5: Attendance Trend & Hardware Health Snapshot -->
+            <div class="dash-insights-grid">
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-light); padding-bottom: 0.75rem; margin-bottom: 0.75rem;">
+                        <h2 style="font-size: 1.05rem; margin: 0;">Recent Attendance Trend</h2>
+                        <a href="report.php" style="font-size: 0.8rem; color: var(--psm-primary); font-weight: 600; text-decoration: none;">Full Reports &rarr;</a>
+                    </div>
+                    <?php if (count($completed_sessions) > 0): ?>
+                        <?php foreach ($completed_sessions as $cs):
+                            $bar_c = $cs['rate'] >= 80 ? '#10b981' : ($cs['rate'] >= 50 ? '#f59e0b' : '#ef4444');
+                        ?>
+                        <div class="trend-row">
+                            <div class="trend-row__top">
+                                <span><strong><?= htmlspecialchars($cs['course_code']) ?></strong> <span style="color: var(--psm-text-muted); font-size: 0.76rem;">&bull; <?= date('d M', strtotime($cs['exam_date'])) ?></span></span>
+                                <span style="font-weight: 700; color: <?= $bar_c ?>;"><?= intval($cs['present_students']) ?>/<?= intval($cs['total_students']) ?> (<?= $cs['rate'] ?>%)</span>
+                            </div>
+                            <div class="mini-bar-track" style="margin-top: 0;">
+                                <?php if ($cs['rate'] > 0): ?>
+                                <div class="mini-bar-fill" style="width: <?= $cs['rate'] ?>%; background: <?= $bar_c ?>;"></div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div style="padding: 1.25rem; text-align: center; color: var(--psm-text-muted); font-size: 0.85rem;">No completed exam sessions yet.</div>
+                    <?php endif; ?>
+                </div>
+
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-light); padding-bottom: 0.75rem; margin-bottom: 0.75rem;">
+                        <h2 style="font-size: 1.05rem; margin: 0;">Hardware &amp; Hall Readiness</h2>
+                        <a href="<?= $camera_page_url ?>" style="font-size: 0.8rem; color: var(--psm-primary); font-weight: 600; text-decoration: none;">Manage &rarr;</a>
+                    </div>
+                    <div class="hw-chip-grid">
+                        <?php foreach ($camera_list as $cam_i):
+                            $role_lbl = (strtolower(trim($cam_i['type'] ?? 'attendance')) === 'temp leave') ? 'Temp Leave' : 'Attendance';
+                        ?>
+                        <div class="hw-chip">
+                            <div style="min-width: 0;">
+                                <div style="font-weight: 700; color: var(--psm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">CAM-<?= intval($cam_i['camera_id']) ?> &bull; <?= htmlspecialchars($cam_i['hall_name']) ?></div>
+                                <div style="font-size: 0.72rem; color: var(--psm-text-muted);"><?= $role_lbl ?> &bull; <?= $cam_i['is_hw'] ? 'Hardware' : 'RTSP' ?></div>
+                            </div>
+                            <span class="hw-dot" style="background: <?= $cam_i['is_online'] ? '#10b981' : '#ef4444' ?>;" title="<?= $cam_i['is_online'] ? 'Online' : 'Offline' ?>"></span>
+                        </div>
+                        <?php endforeach; ?>
+                        <?php foreach ($buzzer_list as $bz_i): ?>
+                        <div class="hw-chip">
+                            <div style="min-width: 0;">
+                                <div style="font-weight: 700; color: var(--psm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><?= htmlspecialchars($bz_i['device_name']) ?></div>
+                                <div style="font-size: 0.72rem; color: var(--psm-text-muted);">ESP32 Buzzer &bull; <?= htmlspecialchars($bz_i['hall_name']) ?></div>
+                            </div>
+                            <span class="hw-dot" style="background: <?= $bz_i['is_online'] ? '#10b981' : '#ef4444' ?>;" title="<?= $bz_i['is_online'] ? 'Online' : 'Offline' ?>"></span>
+                        </div>
+                        <?php endforeach; ?>
+                        <?php if (count($camera_list) === 0 && count($buzzer_list) === 0): ?>
+                            <div style="color: var(--psm-text-muted); font-size: 0.85rem;">No cameras or alert devices configured yet.</div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -307,9 +645,9 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php if ($completed_result && mysqli_num_rows($completed_result) > 0): ?>
-                                    <?php while($ended = mysqli_fetch_assoc($completed_result)): 
-                                        $rate = ($ended['total_students'] > 0) ? round(($ended['present_students'] /$ended['total_students']) * 100) : 0;
+                                <?php if (count($completed_sessions) > 0): ?>
+                                    <?php foreach ($completed_sessions as $ended): 
+                                        $rate = $ended['rate'];
                                     ?>
                                     <tr>
                                         <td class="font-medium">
@@ -331,7 +669,7 @@
                                             </a>
                                         </td>
                                     </tr>
-                                    <?php endwhile; ?>
+                                    <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr><td colspan="3" class="text-center text-muted">No completed exams found.</td></tr>
                                 <?php endif; ?>
@@ -512,8 +850,19 @@
                 document.getElementById('stat-active').innerText = exams.length;
                 document.getElementById('stat-alerts').innerText = totalAlerts;
                 
-                let liveRate = totalLiveStudents > 0 ? Math.round((totalLivePresent / totalLiveStudents) * 100) : 0;
-                document.getElementById('stat-rate').innerText = liveRate + '%';
+                const rateEl = document.getElementById('stat-rate');
+                const rateLbl = document.getElementById('stat-rate-label');
+                const rateSub = document.getElementById('stat-rate-sub');
+                if (exams.length > 0 && totalLiveStudents > 0) {
+                    let liveRate = Math.round((totalLivePresent / totalLiveStudents) * 100);
+                    rateEl.innerText = liveRate + '%';
+                    if (rateLbl) rateLbl.innerText = 'Live Attendance';
+                    if (rateSub) rateSub.innerText = `${totalLivePresent}/${totalLiveStudents} live now`;
+                } else {
+                    const overall = rateEl.getAttribute('data-overall') || '0';
+                    rateEl.innerText = overall + '%';
+                    if (rateLbl) rateLbl.innerText = 'Attendance Rate';
+                }
 
                 // Render Global Feed (Alerts at the top, followed by newest events)
                 let feedHtml = '';

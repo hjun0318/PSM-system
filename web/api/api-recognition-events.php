@@ -20,7 +20,7 @@ if ($session_id === 0) {
 
 $events = [];
 // Fetch the 50 most recent events for this live session
-$query = "SELECT * FROM recognition_event WHERE session_id = ? ORDER BY created_at DESC LIMIT 50";
+$query = "SELECT * FROM recognition_event WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 50";
 $stmt = mysqli_prepare($conn, $query);
 
 if ($stmt) {

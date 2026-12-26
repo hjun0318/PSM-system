@@ -4,36 +4,51 @@
 
     $matric_id =$_SESSION['matric_id'];
 
-    // Safely check if section_id exists in registered_course
+    // Safely ensure & check section_id exists in registered_course
+    ensure_registered_course_section_column($conn);
     $column_check = mysqli_query($conn, "SHOW COLUMNS FROM registered_course LIKE 'section_id'");
     $has_section_col = mysqli_num_rows($column_check) > 0;
 
+    $all_semesters = [];
+    $sem_all_res = mysqli_query($conn, "SELECT semester_id, academic_year, semester_no FROM semester ORDER BY academic_year DESC, semester_no DESC");
+    if ($sem_all_res) {
+        while ($sr = mysqli_fetch_assoc($sem_all_res)) {
+            $all_semesters[] = $sr;
+        }
+    }
+    $selected_sem_id = isset($_GET['sem_id']) ? intval($_GET['sem_id']) : 0;
+    $sem_where = ($selected_sem_id > 0)
+        ? " AND EXISTS (SELECT 1 FROM course_section cs_f WHERE cs_f.course_code = es.course_code AND cs_f.semester_id = {$selected_sem_id})"
+        : "";
+
     // Fetch real data from the database, including the seat number and course section
     if ($has_section_col) {
-        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, 
+        $query = "SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, c.course_name, s.matric_id, eh.location, 
                          COALESCE(cs.section_code, (SELECT cs2.section_code FROM course_section cs2 WHERE cs2.course_code = es.course_code LIMIT 1), '01') as section_code, 
                          seat.seat_number
                   FROM exam_session es 
+                  JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
                   JOIN course c ON es.course_code = c.course_code
                   JOIN registered_course rc ON c.course_code = rc.course_code AND rc.matric_id = '$matric_id'
                   JOIN student s ON s.matric_id = rc.matric_id
-                  LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+                  LEFT JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
                   LEFT JOIN course_section cs ON rc.section_id = cs.section_id
                   LEFT JOIN exam_seat seat ON es.session_id = seat.session_id AND seat.matric_id = s.matric_id
-                  WHERE s.matric_id = '$matric_id'
-                  ORDER BY es.exam_date ASC, es.start_time ASC";
+                  WHERE s.matric_id = '$matric_id'{$sem_where}
+                  ORDER BY hs.exam_date ASC, hs.start_time ASC";
     } else {
-        $query = "SELECT es.*, c.course_name, s.matric_id, eh.location, 
+        $query = "SELECT es.*, hs.exam_hall_id, hs.exam_date, hs.start_time, c.course_name, s.matric_id, eh.location, 
                          (SELECT cs2.section_code FROM course_section cs2 WHERE cs2.course_code = es.course_code LIMIT 1) as section_code, 
                          seat.seat_number
                   FROM exam_session es 
+                  JOIN hall_sitting hs ON es.sitting_id = hs.sitting_id
                   JOIN course c ON es.course_code = c.course_code
                   JOIN registered_course rc ON c.course_code = rc.course_code AND rc.matric_id = '$matric_id'
                   JOIN student s ON s.matric_id = rc.matric_id
-                  LEFT JOIN exam_hall eh ON es.exam_hall_id = eh.exam_hall_id
+                  LEFT JOIN exam_hall eh ON hs.exam_hall_id = eh.exam_hall_id
                   LEFT JOIN exam_seat seat ON es.session_id = seat.session_id AND seat.matric_id = s.matric_id
-                  WHERE s.matric_id = '$matric_id'
-                  ORDER BY es.exam_date ASC, es.start_time ASC";
+                  WHERE s.matric_id = '$matric_id'{$sem_where}
+                  ORDER BY hs.exam_date ASC, hs.start_time ASC";
     }
               
     $result = mysqli_query($conn,$query);
@@ -76,12 +91,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exam Timetable - Face Recognition Attendance</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/layout.css">
     
     <!-- FullCalendar Integration -->
-    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css" rel="stylesheet" />
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="assets/vendor/fullcalendar.min.js"></script>
     <script src="js/sidebar.js"></script>
 
     <style>
@@ -109,28 +122,55 @@
         /* Modern Exam Card Layout */
         .exam-cards-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-            gap: 1.5rem;
+            grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+            gap: 1.25rem;
         }
         .exam-card-modern {
             background: var(--psm-surface);
             border: 1px solid var(--psm-border);
             border-radius: 1rem;
-            padding: 1.5rem;
+            padding: 1.25rem;
             display: flex;
             flex-direction: column;
-            gap: 1.25rem;
+            gap: 1rem;
             box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            min-width: 0;
         }
         .exam-card-header {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
+            gap: 0.75rem;
+            flex-wrap: wrap;
         }
         .exam-course-info {
             display: flex;
             flex-direction: column;
             gap: 0.25rem;
+            min-width: 0;
+            flex: 1;
+        }
+        .exam-status-badge { flex-shrink: 0; }
+        .cal-wrap-card {
+            background: var(--psm-surface);
+            border: 1px solid var(--psm-border);
+            border-radius: 1rem;
+            padding: 1.25rem;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        @media (max-width: 640px) {
+            .nav-pills { flex-wrap: wrap; }
+            .pill-btn { padding: 0.45rem 0.95rem; font-size: 0.84rem; }
+            .exam-card-modern { padding: 1rem; }
+            .exam-details-box { padding: 0.9rem; }
+            .exam-detail-row { font-size: 0.88rem; }
+            .cal-wrap-card { padding: 0.75rem; }
+            .fc .fc-toolbar { flex-direction: column; gap: 0.5rem; align-items: stretch; }
+            .fc .fc-toolbar-chunk { display: flex; justify-content: center; }
+            .fc .fc-toolbar-title { font-size: 1.05rem !important; }
+            .fc .fc-button { padding: 0.3rem 0.55rem !important; font-size: 0.8rem !important; }
+            .fc-daygrid-event { font-size: 0.72rem !important; }
         }
         .exam-course-code {
             font-size: 1.25rem;
@@ -223,7 +263,17 @@
                     <button class="pill-btn active" onclick="switchTab('cardsTab', this)">Cards View</button>
                     <button class="pill-btn" onclick="switchTab('calendarTab', this)">Calendar View</button>
                 </div>
-                
+
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <select id="semesterFilter" class="psm-select" aria-label="Filter by semester" style="width: auto; min-width: 195px; height: 38px;" onchange="window.location.href = this.value ? ('exam-timetable-student.php?sem_id=' + encodeURIComponent(this.value)) : 'exam-timetable-student.php'">
+                        <option value="">All Semesters</option>
+                        <?php foreach ($all_semesters as $sem_opt): ?>
+                            <option value="<?= intval($sem_opt['semester_id']) ?>" <?= intval($sem_opt['semester_id']) === $selected_sem_id ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($sem_opt['academic_year']) ?> &mdash; Sem <?= htmlspecialchars($sem_opt['semester_no']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+
                 <!-- Calendar View Toggles -->
                 <div id="calendarViewToggles" style="display: none; background: var(--psm-surface); border: 1px solid var(--psm-border-strong); border-radius: 0.5rem; overflow: hidden;">
                     <button class="cal-toggle-btn active" id="btnGrid" onclick="changeCalView('dayGridMonth', this)" title="Grid View" style="border-right: 1px solid var(--psm-border-strong);">
@@ -232,6 +282,7 @@
                     <button class="cal-toggle-btn" id="btnList" onclick="changeCalView('listMonth', this)" title="List View">
                         <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
                     </button>
+                </div>
                 </div>
             </div>
 
@@ -308,8 +359,8 @@
 
             <!-- TAB 2: CALENDAR VIEW -->
             <div id="calendarTab" class="tab-content">
-                <div class="card" style="padding: 1.5rem;">
-                    <div id="examCalendar" style="min-height: 600px;"></div>
+                <div class="cal-wrap-card">
+                    <div id="examCalendar" style="min-height: 520px;"></div>
                 </div>
             </div>
 

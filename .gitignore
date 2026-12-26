@@ -10,9 +10,16 @@ web/reports/
 
 # User face images
 shared/user_face/
+shared/invigilator_images/
 
 # Exam session images
 shared/exam_session/
+
+# Accuracy test videos
+shared/accuracy_tests/
+
+# Database snapshot
+shared/db_snapshots/
 
 # Environment files
 .env

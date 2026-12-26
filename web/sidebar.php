@@ -17,35 +17,57 @@
     $psm_user_initial = strtoupper(substr($psm_user_name, 0, 1));
     $psm_role_label = $role === 'guest' ? 'Guest' : $role;
 
-    // Check if user has a registered biometric reference picture (strictly inside reference/ folder)
-    // Cached in session to prevent image re-downloading/flicker on every page navigation
+    // Purge legacy Base64 avatar from $_SESSION (storing multi-MB Base64 in PHP session caused severe page slowdown)
+    if (isset($_SESSION['user_avatar_base64'])) {
+        unset($_SESSION['user_avatar_base64']);
+    }
+
+    // Resolve lightweight avatar URL (supports student reference photo & invigilator_images/{invigilator_id}.jpg)
     $psm_user_avatar_url = null;
     if (isset($_SESSION['user_id'])) {
         $uid = intval($_SESSION['user_id']);
-        if (isset($_SESSION['user_avatar_base64']) && $_SESSION['user_avatar_base64'] !== '') {
-            $psm_user_avatar_url = $_SESSION['user_avatar_base64'];
-        } elseif (!isset($_SESSION['user_avatar_base64'])) {
-            $face_base = is_dir('/app/shared/user_face') ? '/app/shared/user_face' : (__DIR__ . '/../shared/user_face');
-            $ref_dir = $face_base . "/{$uid}/reference";
-            $found_b64 = false;
-            if (is_dir($ref_dir)) {
-                foreach (scandir($ref_dir) as $f) {
-                    if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp|JPG|PNG)$/i', $f)) {
-                        $full_path = $ref_dir . '/' . $f;
-                        if (file_exists($full_path) && filesize($full_path) <= 6 * 1024 * 1024) {
-                            $mime = mime_content_type($full_path);
-                            $b64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($full_path));
-                            $_SESSION['user_avatar_base64'] = $b64;
-                            $psm_user_avatar_url = $b64;
-                            $found_b64 = true;
-                            break;
-                        }
+        $shared_base = is_dir('/app/shared') ? '/app/shared' : (__DIR__ . '/../shared');
+        $avatar_mtime = 0;
+
+        // 1. Check biometric reference photo
+        $ref_dir = $shared_base . "/user_face/{$uid}/reference";
+        if (is_dir($ref_dir)) {
+            foreach (scandir($ref_dir) as $f) {
+                if ($f !== '.' && $f !== '..' && preg_match('/\.(jpg|jpeg|png|webp)$/i', $f)) {
+                    $avatar_mtime = @filemtime($ref_dir . '/' . $f) ?: 1;
+                    break;
+                }
+            }
+        }
+
+        // 2. Check invigilator_images/{invigilator_id}.*
+        if ($avatar_mtime === 0) {
+            if (!isset($_SESSION['invigilator_id']) && isset($conn)) {
+                $inv_st = @mysqli_prepare($conn, "SELECT invigilator_id FROM invigilator WHERE user_id = ? LIMIT 1");
+                if ($inv_st) {
+                    mysqli_stmt_bind_param($inv_st, "i", $uid);
+                    mysqli_stmt_execute($inv_st);
+                    $inv_r = mysqli_fetch_assoc(mysqli_stmt_get_result($inv_st));
+                    mysqli_stmt_close($inv_st);
+                    $_SESSION['invigilator_id'] = ($inv_r && !empty($inv_r['invigilator_id'])) ? trim($inv_r['invigilator_id']) : '';
+                }
+            }
+            $inv_id = trim((string)($_SESSION['invigilator_id'] ?? ''));
+            if ($inv_id !== '') {
+                $safe_inv = preg_replace('/[^a-zA-Z0-9._-]/', '', $inv_id);
+                $inv_dir = $shared_base . "/invigilator_images";
+                foreach (['jpg', 'jpeg', 'png', 'webp', 'JPG', 'JPEG', 'PNG'] as $ext) {
+                    $cand = $inv_dir . '/' . $safe_inv . '.' . $ext;
+                    if (is_file($cand)) {
+                        $avatar_mtime = @filemtime($cand) ?: 1;
+                        break;
                     }
                 }
             }
-            if (!$found_b64) {
-                $_SESSION['user_avatar_base64'] = ''; // mark as checked, no avatar
-            }
+        }
+
+        if ($avatar_mtime > 0) {
+            $psm_user_avatar_url = 'serve-image.php?t=' . urlencode(base64_encode((string)$uid)) . '&type=avatar&v=' . $avatar_mtime;
         }
     }
 
@@ -60,6 +82,7 @@
         'students'  => '<path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M17 11a3 3 0 1 0 0-6"/><path d="M21 20v-1.5a4 4 0 0 0-3-3.87"/>',
         'attendance'=> '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
         'camera'    => '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 11 5-3v8l-5-3"/>',
+        'buzzer'    => '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
         'analytics' => '<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="13" width="3" height="4" rx="1"/>',
         'clock'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
         'face'      => '<circle cx="12" cy="11" r="4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/><path d="M9.5 8.5 11 10l3.5-3.5"/>',
@@ -129,7 +152,10 @@
             <?php psm_nav_group('Operations'); ?>
                 <?php psm_nav_item('attendance-logging.php', 'Attendance Logging', 'attendance', in_array($current_page, ['attendance-logging.php', 'edit-attendance.php'], true), $psm_icons); ?>
                 <?php psm_nav_item('camera-management.php', 'Camera Management', 'camera', in_array($current_page, ['camera-management.php', 'camera-detail.php'], true), $psm_icons); ?>
+                <!-- <?php psm_nav_item('hardware-camera-node.php', 'Hardware Camera Node', 'camera', $current_page === 'hardware-camera-node.php', $psm_icons); ?> -->
+                <?php psm_nav_item('alert-device-management.php', 'Alert Devices', 'buzzer', in_array($current_page, ['alert-device-management.php', 'add-alert-device.php', 'edit-alert-device.php'], true), $psm_icons); ?>
                 <?php psm_nav_item('report.php', 'Reporting and Analytics', 'analytics', $current_page === 'report.php', $psm_icons); ?>
+                <!-- <?php psm_nav_item('face-accuracy-test.php', 'Accuracy Testing', 'testing', $current_page === 'face-accuracy-test.php', $psm_icons); ?> -->
                 <!-- <?php psm_nav_item('test-suite.php', 'Testing & DB Reset', 'testing', $current_page === 'test-suite.php', $psm_icons); ?> -->
             <?php psm_nav_group_end(); ?>
 
@@ -142,6 +168,7 @@
             <?php psm_nav_group('My Duties'); ?>
                 <?php psm_nav_item('exam-session-management.php', 'Exam Sessions', 'sessions', in_array($current_page, ['exam-session-management.php', 'view-exam-session.php'], true), $psm_icons); ?>
                 <?php psm_nav_item('invigilator-camera-status.php', 'Camera Status', 'camera', in_array($current_page, ['invigilator-camera-status.php', 'camera-status.php', 'view-camera.php'], true), $psm_icons); ?>
+                <?php psm_nav_item('hardware-camera-node.php', 'Hardware Camera Node', 'camera', $current_page === 'hardware-camera-node.php', $psm_icons); ?>
                 <?php psm_nav_item('attendance-logging-invigilator.php', 'Attendance Logging', 'attendance', in_array($current_page, ['attendance-logging-invigilator.php', 'edit-attendance.php'], true), $psm_icons); ?>
                 <?php psm_nav_item('report.php', 'Reporting and Analytics', 'analytics', $current_page === 'report.php', $psm_icons); ?>
             <?php psm_nav_group_end(); ?>

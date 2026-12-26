@@ -53,11 +53,19 @@ document.addEventListener('DOMContentLoaded', function() {
             displayMessage = displayMessage.substring(0, 45).trim() + '...';
         }
 
-        // Presentation lives in css/psm/shell.css (.psm-notif-popup) so the popup is
-        // theme-aware instead of being pinned to hardcoded light colours.
+        // Solid theme-aware background applied inline as well so mobile browsers with
+        // cached CSS never render a translucent notification popup.
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
         const popup = document.createElement('div');
         popup.className = 'psm-notif-popup';
         popup.style.cursor = 'pointer';
+        popup.style.backgroundColor = isDark ? '#141c30' : '#ffffff';
+        popup.style.color = isDark ? '#f4f6ff' : '#20243a';
+        popup.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(32, 36, 58, 0.16)';
+        popup.style.borderLeftColor = isDark ? '#60a5fa' : '#2563eb';
+        popup.style.boxShadow = isDark
+            ? '0 14px 36px rgba(0, 0, 0, 0.55)'
+            : '0 14px 32px rgba(15, 23, 42, 0.18)';
         popup.title = 'Click to open notification / report';
 
         // Static icon markup only — never interpolate data into innerHTML.

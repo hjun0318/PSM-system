@@ -1,3 +1,12 @@
+/* Self-hosted Inter variable font (100% offline-ready) */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../assets/fonts/inter-latin.woff2') format('woff2');
+}
+
 /* --- Global Reset & Variables --- */
 :root {
     --bg-main: var(--psm-bg, #f8fafc);
@@ -28,7 +37,7 @@
 }
 
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--psm-font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
     background-color: var(--bg-main);
     color: var(--text-dark);
     display: flex;
